@@ -87,6 +87,8 @@ import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.TextFields
@@ -112,6 +114,9 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -122,10 +127,12 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -137,6 +144,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -153,6 +161,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
@@ -1773,21 +1782,54 @@ class MainActivity : ComponentActivity() {
 fun CompanionSetupScreen() {
   val ctx = LocalContext.current
   val colors = MaterialTheme.colorScheme
+  val windowInfo = LocalWindowInfo.current
+  val snackbarHostState = remember { SnackbarHostState() }
+  val scope = rememberCoroutineScope()
   var status by remember { mutableStateOf(queryImeStatus(ctx)) }
+  var prevEnabled by remember { mutableStateOf(status.isEnabled) }
+  var prevSelected by remember { mutableStateOf(status.isSelected) }
   var settings by remember { mutableStateOf(KeyboardPrefs.read(ctx)) }
   var clipCount by remember { mutableIntStateOf(KeyboardPrefs.readClips(ctx).size) }
   var testText by remember { mutableStateOf("") }
   var activeTab by remember { mutableStateOf(StudioTab.STUDIO) }
   val soundPreviewer = remember { KeySoundPlayer(ctx.applicationContext) }
 
+  fun refreshStatusAndNotify() {
+    val latest = queryImeStatus(ctx)
+    status = latest
+    if (latest.isEnabled && latest.isSelected && !(prevEnabled && prevSelected)) {
+      scope.launch {
+        snackbarHostState.showSnackbar(
+          message = ctx.getString(R.string.notice_keyboard_active),
+          duration = SnackbarDuration.Short,
+        )
+      }
+    } else if (latest.isEnabled && !prevEnabled && !latest.isSelected) {
+      scope.launch {
+        snackbarHostState.showSnackbar(
+          message = ctx.getString(R.string.notice_keyboard_enabled),
+          duration = SnackbarDuration.Short,
+        )
+      }
+    }
+    prevEnabled = latest.isEnabled
+    prevSelected = latest.isSelected
+  }
+
   DisposableEffect(Unit) {
     onDispose { soundPreviewer.release() }
   }
 
   LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-    status = queryImeStatus(ctx)
+    refreshStatusAndNotify()
     settings = KeyboardPrefs.read(ctx)
     clipCount = KeyboardPrefs.readClips(ctx).size
+  }
+
+  LaunchedEffect(windowInfo.isWindowFocused) {
+    if (windowInfo.isWindowFocused) {
+      refreshStatusAndNotify()
+    }
   }
 
   BackHandler(enabled = activeTab != StudioTab.STUDIO) {
@@ -1826,6 +1868,7 @@ fun CompanionSetupScreen() {
     Scaffold(
       containerColor = Color.Transparent,
       contentWindowInsets = WindowInsets.safeDrawing,
+      snackbarHost = { SnackbarHost(snackbarHostState) },
       bottomBar = {
         if (!useRail) {
           NavigationBar(
@@ -1989,35 +2032,33 @@ private fun StudioTopBar(status: ImeStatus, onStatusClick: () -> Unit) {
       }
     }
 
-    Surface(
-      onClick = onStatusClick,
-      shape = RoundedCornerShape(50),
-      color = if (ready) colors.tertiaryContainer else colors.secondaryContainer,
-      border = BorderStroke(1.dp, if (ready) colors.tertiary.copy(alpha = 0.35f) else colors.outlineVariant),
-    ) {
-      Row(
-        Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    if (ready) {
+      Surface(
+        onClick = onStatusClick,
+        shape = RoundedCornerShape(50),
+        color = colors.tertiaryContainer,
+        border = BorderStroke(1.dp, colors.tertiary.copy(alpha = 0.35f)),
       ) {
-        Icon(
-          if (ready) Icons.Filled.CheckCircle else Icons.Outlined.AutoAwesome,
-          contentDescription = null,
-          tint = if (ready) colors.onTertiaryContainer else colors.onSecondaryContainer,
-          modifier = Modifier.size(14.dp),
-        )
-        Text(
-          stringResource(
-            if (ready) R.string.status_ready
-            else if (status.isEnabled) R.string.status_enabled_not_selected
-            else R.string.status_not_enabled,
-          ),
-          style = MaterialTheme.typography.labelMedium,
-          fontWeight = FontWeight.SemiBold,
-          color = if (ready) colors.onTertiaryContainer else colors.onSecondaryContainer,
-          softWrap = false,
-          maxLines = 1,
-        )
+        Row(
+          Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+          Icon(
+            Icons.Filled.CheckCircle,
+            contentDescription = null,
+            tint = colors.onTertiaryContainer,
+            modifier = Modifier.size(14.dp),
+          )
+          Text(
+            stringResource(R.string.status_ready),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.onTertiaryContainer,
+            softWrap = false,
+            maxLines = 1,
+          )
+        }
       }
     }
   }
@@ -2234,6 +2275,61 @@ private fun StudioHomeTab(
           Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(stringResource(R.string.quick_sound_label), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             Text(soundLabel, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          }
+        }
+      }
+    }
+
+    WhatsNewCard()
+  }
+}
+
+@Composable
+private fun WhatsNewCard() {
+  val colors = MaterialTheme.colorScheme
+  val items = listOf(
+    Triple(Icons.Outlined.Layers, R.string.whats_new_item_1_title, R.string.whats_new_item_1_desc),
+    Triple(Icons.Outlined.Palette, R.string.whats_new_item_2_title, R.string.whats_new_item_2_desc),
+    Triple(Icons.Outlined.Keyboard, R.string.whats_new_item_3_title, R.string.whats_new_item_3_desc),
+    Triple(Icons.Outlined.AutoAwesome, R.string.whats_new_item_4_title, R.string.whats_new_item_4_desc),
+  )
+  ElevatedCard(
+    shape = RoundedCornerShape(26.dp),
+    colors = CardDefaults.elevatedCardColors(containerColor = colors.surfaceContainerLow),
+    modifier = Modifier.fillMaxWidth().testTag("whats_new_card"),
+  ) {
+    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          Icon(Icons.Outlined.NewReleases, null, tint = colors.primary)
+          Column {
+            Text(stringResource(R.string.whats_new_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.whats_new_subtitle), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+          }
+        }
+        Surface(shape = RoundedCornerShape(50), color = colors.primaryContainer) {
+          Text(
+            stringResource(R.string.version_badge),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = colors.onPrimaryContainer,
+            softWrap = false,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+          )
+        }
+      }
+      items.forEachIndexed { idx, (icon, titleRes, descRes) ->
+        if (idx > 0) HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.35f))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+          Surface(shape = RoundedCornerShape(10.dp), color = colors.secondaryContainer.copy(alpha = 0.65f), modifier = Modifier.size(32.dp)) {
+            Box(contentAlignment = Alignment.Center) {
+              Icon(icon, null, tint = colors.onSecondaryContainer, modifier = Modifier.size(17.dp))
+            }
+          }
+          Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(titleRes), style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
+            Text(stringResource(descRes), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
           }
         }
       }

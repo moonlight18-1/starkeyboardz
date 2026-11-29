@@ -4,10 +4,10 @@
     <string name="subtype_en">English (QWERTY)</string>
 
     <string name="hero_subtitle">Material You Keyboard · Emoji &amp; Clipboard</string>
-    <string name="version_badge">v1.1</string>
+    <string name="version_badge">v1.2</string>
     <string name="status_ready">Active</string>
-    <string name="status_enabled_not_selected">Not selected</string>
-    <string name="status_not_enabled">Not enabled</string>
+    <string name="notice_keyboard_enabled">Star Keyboard enabled in Settings! Choose it as default next.</string>
+    <string name="notice_keyboard_active">Star Keyboard is now active and ready to type!</string>
 
     <string name="setup_section_title">Enable Keyboard (2 Steps)</string>
     <string name="step_1_title">1. Enable Star Keyboard in Settings</string>
@@ -51,7 +51,7 @@
     <string name="playground_stats">%1$d chars · %2$d words</string>
     <string name="playground_chip_1">Hello Star Keyboard!</string>
     <string name="playground_chip_2">Quick English test ✨</string>
-    <string name="playground_chip_3">Smooth typing v1.1</string>
+    <string name="playground_chip_3">Smooth typing v1.2</string>
 
     <string name="nav_studio">Studio</string>
     <string name="nav_themes">Themes</string>
@@ -71,4 +71,15 @@
     <string name="clipboard_vault_count">%1$d saved clips on device</string>
     <string name="clipboard_vault_empty">No clips saved yet — copy text anywhere to save it here</string>
     <string name="clipboard_vault_clear">Clear</string>
+
+    <string name="whats_new_title">What\'s New</string>
+    <string name="whats_new_subtitle">Version 1.2 highlights &amp; refinements</string>
+    <string name="whats_new_item_1_title">Redesigned 3-Tab Studio</string>
+    <string name="whats_new_item_1_desc">New Studio, Themes, and Controls layout with adaptive bar &amp; rail navigation.</string>
+    <string name="whats_new_item_2_title">Keyboard Color Themes</string>
+    <string name="whats_new_item_2_desc">6 curated palettes with a live 4-row keyboard preview.</string>
+    <string name="whats_new_item_3_title">Full-Screen Nav Bar Fix</string>
+    <string name="whats_new_item_3_desc">Automatic clearance above 3-button nav bars in apps like TikTok.</string>
+    <string name="whats_new_item_4_title">Small UI Polish</string>
+    <string name="whats_new_item_4_desc">Cleaner header, instant activation notice, and live typing word counter.</string>
 </resources>

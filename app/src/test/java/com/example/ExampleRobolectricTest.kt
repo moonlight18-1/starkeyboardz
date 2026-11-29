@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.core.graphics.Insets
@@ -32,6 +33,7 @@ class ExampleRobolectricTest {
   fun `read string from context`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     assertEquals("Star Keyboard", context.getString(R.string.app_name))
+    assertEquals("v1.2", context.getString(R.string.version_badge))
   }
 
   @Test
@@ -99,8 +101,10 @@ class ExampleRobolectricTest {
     composeRule.setContent {
       MaterialTheme { CompanionSetupScreen() }
     }
+    composeRule.onNodeWithText("Not enabled").assertDoesNotExist()
     composeRule.onNodeWithTag("enable_keyboard_button").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("typing_playground_input").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("whats_new_card").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("nav_tab_themes").performClick()
     composeRule.onNodeWithTag("theme_option_${KeyboardThemes.THEME_AMOLED}").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("nav_tab_controls").performClick()
