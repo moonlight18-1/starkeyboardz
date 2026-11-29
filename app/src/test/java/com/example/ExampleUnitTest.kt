@@ -12,5 +12,6 @@ class ExampleUnitTest {
     assertEquals(true, defaults.doubleSpacePeriod)
     assertEquals(true, defaults.soundEnabled)
     assertEquals(0, defaults.soundStyle)
+    assertEquals(0, defaults.themeId)
   }
 }

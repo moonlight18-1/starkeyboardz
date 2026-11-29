@@ -20,6 +20,16 @@
     <string name="step_2_button">Choose Keyboard</string>
     <string name="step_2_done">Selected as default keyboard</string>
 
+    <string name="theme_section_title">Keyboard Theme</string>
+    <string name="theme_section_desc">Choose a color palette for your keyboard</string>
+    <string name="theme_preview_label">Live preview</string>
+    <string name="theme_dynamic">Material You</string>
+    <string name="theme_starlight">Starlight</string>
+    <string name="theme_amoled">AMOLED</string>
+    <string name="theme_emerald">Emerald</string>
+    <string name="theme_coral">Coral</string>
+    <string name="theme_violet">Violet</string>
+
     <string name="prefs_section_title">Keyboard Preferences</string>
     <string name="pref_sound_title">Keypress sound</string>
     <string name="pref_sound_desc">Play crisp audio feedback when tapping keys</string>

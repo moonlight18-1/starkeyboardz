@@ -212,6 +212,15 @@ jobs:
               <string name="step_2_desc">Switch your phone\'s active input method to Star Keyboard.</string>
               <string name="step_2_button">Choose Keyboard</string>
               <string name="step_2_done">Selected as default keyboard</string>
+              <string name="theme_section_title">Keyboard Theme</string>
+              <string name="theme_section_desc">Choose a color palette for your keyboard</string>
+              <string name="theme_preview_label">Live preview</string>
+              <string name="theme_dynamic">Material You</string>
+              <string name="theme_starlight">Starlight</string>
+              <string name="theme_amoled">AMOLED</string>
+              <string name="theme_emerald">Emerald</string>
+              <string name="theme_coral">Coral</string>
+              <string name="theme_violet">Violet</string>
               <string name="prefs_section_title">Keyboard Preferences</string>
               <string name="pref_sound_title">Keypress sound</string>
               <string name="pref_sound_desc">Play crisp audio feedback when tapping keys</string>
@@ -294,6 +303,7 @@ jobs:
           import android.view.KeyEvent
           import android.view.MotionEvent
           import android.view.View
+          import android.view.Window
           import android.view.WindowManager
           import android.view.inputmethod.EditorInfo
           import android.view.inputmethod.InputMethodManager
@@ -301,6 +311,7 @@ jobs:
           import androidx.activity.compose.setContent
           import androidx.activity.enableEdgeToEdge
           import androidx.compose.animation.AnimatedVisibility
+          import androidx.compose.foundation.BorderStroke
           import androidx.compose.foundation.background
           import androidx.compose.foundation.isSystemInDarkTheme
           import androidx.compose.foundation.layout.Arrangement
@@ -318,6 +329,7 @@ jobs:
           import androidx.compose.foundation.layout.size
           import androidx.compose.foundation.layout.widthIn
           import androidx.compose.foundation.rememberScrollState
+          import androidx.compose.foundation.shape.CircleShape
           import androidx.compose.foundation.shape.RoundedCornerShape
           import androidx.compose.foundation.verticalScroll
           import androidx.compose.material.icons.Icons
@@ -328,6 +340,7 @@ jobs:
           import androidx.compose.material.icons.outlined.AutoAwesome
           import androidx.compose.material.icons.outlined.CheckCircle
           import androidx.compose.material.icons.outlined.GraphicEq
+          import androidx.compose.material.icons.outlined.Palette
           import androidx.compose.material.icons.outlined.Tune
           import androidx.compose.material3.Button
           import androidx.compose.material3.Card
@@ -356,11 +369,13 @@ jobs:
           import androidx.compose.runtime.setValue
           import androidx.compose.ui.Alignment
           import androidx.compose.ui.Modifier
+          import androidx.compose.ui.draw.clip
           import androidx.compose.ui.graphics.Brush
           import androidx.compose.ui.graphics.Color
           import androidx.compose.ui.platform.LocalContext
           import androidx.compose.ui.res.stringResource
           import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.text.style.TextOverflow
           import androidx.compose.ui.unit.dp
           import androidx.core.view.ViewCompat
           import androidx.core.view.WindowCompat
@@ -375,7 +390,44 @@ jobs:
           import kotlin.math.min
           import kotlin.math.sin
 
-          data class KeyboardSettings(val hapticEnabled: Boolean = true, val autoCapEnabled: Boolean = true, val doubleSpacePeriod: Boolean = true, val soundEnabled: Boolean = true, val soundStyle: Int = 0)
+          data class KeyboardSettings(val hapticEnabled: Boolean = true, val autoCapEnabled: Boolean = true, val doubleSpacePeriod: Boolean = true, val soundEnabled: Boolean = true, val soundStyle: Int = 0, val themeId: Int = 0)
+          data class KeyboardThemeColors(val bg: Int, val key: Int, val numKey: Int, val modKey: Int, val accent: Int, val onAccent: Int, val pressed: Int, val onPressed: Int, val text: Int, val modText: Int, val muted: Int, val pill: Int, val keyShadow: Int, val keyBorder: Int, val isDarkSurface: Boolean)
+          data class KeyboardThemePreset(val id: Int, val nameRes: Int)
+
+          object KeyboardThemes {
+            const val THEME_DYNAMIC = 0; const val THEME_STARLIGHT = 1; const val THEME_AMOLED = 2; const val THEME_EMERALD = 3; const val THEME_CORAL = 4; const val THEME_VIOLET = 5
+            val presets = listOf(KeyboardThemePreset(THEME_DYNAMIC, R.string.theme_dynamic), KeyboardThemePreset(THEME_STARLIGHT, R.string.theme_starlight), KeyboardThemePreset(THEME_AMOLED, R.string.theme_amoled), KeyboardThemePreset(THEME_EMERALD, R.string.theme_emerald), KeyboardThemePreset(THEME_CORAL, R.string.theme_coral), KeyboardThemePreset(THEME_VIOLET, R.string.theme_violet))
+            fun resolve(context: Context, themeId: Int, systemDark: Boolean? = null): KeyboardThemeColors {
+              val dark = systemDark ?: ((context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES)
+              return when (themeId.coerceIn(0, presets.lastIndex)) {
+                THEME_DYNAMIC -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) KeyboardThemeColors(
+                  bg = context.getColor(if (dark) android.R.color.system_neutral1_900 else android.R.color.system_neutral1_100),
+                  key = context.getColor(if (dark) android.R.color.system_neutral1_700 else android.R.color.system_neutral1_0),
+                  numKey = context.getColor(if (dark) android.R.color.system_neutral1_800 else android.R.color.system_neutral1_50),
+                  modKey = context.getColor(if (dark) android.R.color.system_neutral2_800 else android.R.color.system_neutral2_200),
+                  accent = context.getColor(if (dark) android.R.color.system_accent1_200 else android.R.color.system_accent1_600),
+                  onAccent = context.getColor(if (dark) android.R.color.system_accent1_900 else android.R.color.system_neutral1_0),
+                  pressed = context.getColor(if (dark) android.R.color.system_accent1_700 else android.R.color.system_accent1_100),
+                  onPressed = context.getColor(if (dark) android.R.color.system_accent1_100 else android.R.color.system_accent1_900),
+                  text = context.getColor(if (dark) android.R.color.system_neutral1_50 else android.R.color.system_neutral1_900),
+                  modText = context.getColor(if (dark) android.R.color.system_neutral2_100 else android.R.color.system_neutral2_800),
+                  muted = context.getColor(if (dark) android.R.color.system_neutral2_300 else android.R.color.system_neutral2_600),
+                  pill = context.getColor(if (dark) android.R.color.system_neutral1_800 else android.R.color.system_neutral1_200),
+                  keyShadow = if (dark) 0x66000000 else 0x26000000, keyBorder = if (dark) 0x1EFFFFFF else 0x16000000, isDarkSurface = dark,
+                ) else starlightColors(dark)
+                THEME_STARLIGHT -> starlightColors(dark)
+                THEME_AMOLED -> KeyboardThemeColors(0xFF000000.toInt(), 0xFF1A1E26.toInt(), 0xFF11141B.toInt(), 0xFF232C3D.toInt(), 0xFF7CC0FF.toInt(), 0xFF002D54.toInt(), 0xFF1A4E80.toInt(), 0xFFE3F1FF.toInt(), 0xFFF2F5FA.toInt(), 0xFFD0E3FF.toInt(), 0xFF9AA7BD.toInt(), 0xFF141820.toInt(), 0x80000000.toInt(), 0x28FFFFFF, true)
+                THEME_EMERALD -> if (dark) KeyboardThemeColors(0xFF101915.toInt(), 0xFF21312A.toInt(), 0xFF18241F.toInt(), 0xFF243D32.toInt(), 0xFF74E3A8.toInt(), 0xFF00391F.toInt(), 0xFF115737.toInt(), 0xFFD1FFE4.toInt(), 0xFFE8F5EE.toInt(), 0xFFBEEBD2.toInt(), 0xFF94B5A3.toInt(), 0xFF1A2822.toInt(), 0x66000000, 0x22FFFFFF, true)
+                  else KeyboardThemeColors(0xFFE6F1EB.toInt(), 0xFFFFFFFF.toInt(), 0xFFF3FAF6.toInt(), 0xFFCCE4D7.toInt(), 0xFF146C43.toInt(), 0xFFFFFFFF.toInt(), 0xFFB8EBD0.toInt(), 0xFF073821.toInt(), 0xFF102218.toInt(), 0xFF113825.toInt(), 0xFF4B6B5A.toInt(), 0xFFD5E8DD.toInt(), 0x24000000, 0x16000000, false)
+                THEME_CORAL -> if (dark) KeyboardThemeColors(0xFF1E1417.toInt(), 0xFF342329.toInt(), 0xFF281B1F.toInt(), 0xFF462B34.toInt(), 0xFFFF98AC.toInt(), 0xFF560A21.toInt(), 0xFF7D243C.toInt(), 0xFFFFDCE3.toInt(), 0xFFFBEEF1.toInt(), 0xFFFFD1DA.toInt(), 0xFFC59EA7.toInt(), 0xFF2D1E23.toInt(), 0x66000000, 0x22FFFFFF, true)
+                  else KeyboardThemeColors(0xFFF7E9EC.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFF5F7.toInt(), 0xFFF0D0D7.toInt(), 0xFFC23B58.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFCED8.toInt(), 0xFF540D20.toInt(), 0xFF281318.toInt(), 0xFF471B25.toInt(), 0xFF78515B.toInt(), 0xFFEDD6DC.toInt(), 0x24000000, 0x16000000, false)
+                else -> if (dark) KeyboardThemeColors(0xFF171421.toInt(), 0xFF2A243B.toInt(), 0xFF201B2E.toInt(), 0xFF372F52.toInt(), 0xFFCBB5FF.toInt(), 0xFF2E1266.toInt(), 0xFF4D338A.toInt(), 0xFFEFE6FF.toInt(), 0xFFF1ECFA.toInt(), 0xFFE0D4FF.toInt(), 0xFFAAA0C7.toInt(), 0xFF241F33.toInt(), 0x66000000, 0x22FFFFFF, true)
+                  else KeyboardThemeColors(0xFFEDE8F7.toInt(), 0xFFFFFFFF.toInt(), 0xFFF7F4FD.toInt(), 0xFFDBD2F2.toInt(), 0xFF6A42C2.toInt(), 0xFFFFFFFF.toInt(), 0xFFD9C9FF.toInt(), 0xFF280D5C.toInt(), 0xFF1D152E.toInt(), 0xFF2E1F4D.toInt(), 0xFF5D517A.toInt(), 0xFFE1DAF2.toInt(), 0x24000000, 0x16000000, false)
+              }
+            }
+            private fun starlightColors(dark: Boolean) = if (dark) KeyboardThemeColors(0xFF131926.toInt(), 0xFF242E42.toInt(), 0xFF1B2333.toInt(), 0xFF2D3C59.toInt(), 0xFF8BB8FF.toInt(), 0xFF002B5C.toInt(), 0xFF194B8A.toInt(), 0xFFDDEAFF.toInt(), 0xFFEDF2FC.toInt(), 0xFFD1E2FF.toInt(), 0xFF9EB0CC.toInt(), 0xFF1D2638.toInt(), 0x66000000, 0x22FFFFFF, true)
+              else KeyboardThemeColors(0xFFE6ECF7.toInt(), 0xFFFFFFFF.toInt(), 0xFFF4F7FD.toInt(), 0xFFD2DFF2.toInt(), 0xFF1D5BA6.toInt(), 0xFFFFFFFF.toInt(), 0xFFCFE0FF.toInt(), 0xFF002352.toInt(), 0xFF141B29.toInt(), 0xFF132645.toInt(), 0xFF4F5E78.toInt(), 0xFFD8E1F0.toInt(), 0x26000000, 0x16000000, false)
+          }
 
           object KeyboardPrefs {
             private const val PREFS = "starkeyboard_prefs"
@@ -383,10 +435,10 @@ jobs:
             private const val SEP = "\u001E"
             fun prefs(ctx: Context): SharedPreferences = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             fun read(ctx: Context) = prefs(ctx).let {
-              KeyboardSettings(it.getBoolean("haptic", true), it.getBoolean("autocap", true), it.getBoolean("doublespace", true), it.getBoolean("sound_enabled", true), it.getInt("sound_style", 0).coerceIn(0, 3))
+              KeyboardSettings(it.getBoolean("haptic", true), it.getBoolean("autocap", true), it.getBoolean("doublespace", true), it.getBoolean("sound_enabled", true), it.getInt("sound_style", 0).coerceIn(0, 3), it.getInt("keyboard_theme", 0).coerceIn(0, KeyboardThemes.presets.lastIndex))
             }
             fun update(ctx: Context, s: KeyboardSettings) {
-              prefs(ctx).edit().putBoolean("haptic", s.hapticEnabled).putBoolean("autocap", s.autoCapEnabled).putBoolean("doublespace", s.doubleSpacePeriod).putBoolean("sound_enabled", s.soundEnabled).putInt("sound_style", s.soundStyle.coerceIn(0, 3)).apply()
+              prefs(ctx).edit().putBoolean("haptic", s.hapticEnabled).putBoolean("autocap", s.autoCapEnabled).putBoolean("doublespace", s.doubleSpacePeriod).putBoolean("sound_enabled", s.soundEnabled).putInt("sound_style", s.soundStyle.coerceIn(0, 3)).putInt("keyboard_theme", s.themeId.coerceIn(0, KeyboardThemes.presets.lastIndex)).apply()
             }
             fun readClips(ctx: Context): List<String> = (prefs(ctx).getString(CLIP_KEY, "") ?: "").let { if (it.isEmpty()) emptyList() else it.split(SEP).filter { c -> c.isNotEmpty() } }
             fun saveClips(ctx: Context, clips: List<String>) { prefs(ctx).edit().putString(CLIP_KEY, clips.take(16).joinToString(SEP)).apply() }
@@ -477,7 +529,7 @@ jobs:
             private var lastSpaceMs = 0L
 
             private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
-              settings = KeyboardPrefs.read(this); if (::kv.isInitialized) { kv.hapticEnabled = settings.hapticEnabled; kv.soundEnabled = settings.soundEnabled; kv.soundStyle = settings.soundStyle }
+              settings = KeyboardPrefs.read(this); if (::kv.isInitialized) { kv.hapticEnabled = settings.hapticEnabled; kv.soundEnabled = settings.soundEnabled; kv.soundStyle = settings.soundStyle; kv.setTheme(settings.themeId); configureImeWindow() }
             }
             private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { captureClipboard() }
 
@@ -495,8 +547,9 @@ jobs:
             override fun onEvaluateInputViewShown(): Boolean = true
 
             override fun onCreateInputView(): View {
+              configureImeWindow()
               kv = KeyboardCanvasView(this).apply {
-                hapticEnabled = settings.hapticEnabled; soundEnabled = settings.soundEnabled; soundStyle = settings.soundStyle; setClips(clips)
+                hapticEnabled = settings.hapticEnabled; soundEnabled = settings.soundEnabled; soundStyle = settings.soundStyle; setTheme(settings.themeId); setClips(clips)
                 setFieldState(0, isSensitive, actionLabelFor(imeAction), canSwitchIme())
                 onKeyAction = { handleAction(it) }
               }
@@ -517,12 +570,26 @@ jobs:
 
             override fun onStartInputView(editorInfo: EditorInfo?, restarting: Boolean) {
               super.onStartInputView(editorInfo, restarting)
-              settings = KeyboardPrefs.read(this); captureClipboard()
+              settings = KeyboardPrefs.read(this); captureClipboard(); configureImeWindow()
               if (::kv.isInitialized) {
-                kv.hapticEnabled = settings.hapticEnabled; kv.soundEnabled = settings.soundEnabled; kv.soundStyle = settings.soundStyle; kv.setClips(clips)
+                kv.hapticEnabled = settings.hapticEnabled; kv.soundEnabled = settings.soundEnabled; kv.soundStyle = settings.soundStyle; kv.setTheme(settings.themeId); kv.setClips(clips)
                 kv.setFieldState(kv.layer, isSensitive, actionLabelFor(imeAction), canSwitchIme())
-                refreshAutoCaps(editorInfo)
+                kv.refreshWindowInsets(); refreshAutoCaps(editorInfo)
               }
+            }
+
+            override fun onWindowShown() {
+              super.onWindowShown(); configureImeWindow()
+              if (::kv.isInitialized) kv.refreshWindowInsets()
+            }
+
+            private fun configureImeWindow() {
+              val w: Window = window?.window ?: return
+              WindowCompat.setDecorFitsSystemWindows(w, false)
+              @Suppress("DEPRECATION") w.navigationBarColor = android.graphics.Color.TRANSPARENT
+              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) w.isNavigationBarContrastEnforced = false
+              val palette = KeyboardThemes.resolve(this, settings.themeId)
+              WindowCompat.getInsetsController(w, w.decorView).isAppearanceLightNavigationBars = !palette.isDarkSurface
             }
 
             override fun onDestroy() {
@@ -610,10 +677,11 @@ jobs:
             private data class KeyRect(val rect: RectF, val label: String, val kind: Kind, val ch: kotlin.Char = '\u0000', val textValue: String = "", val target: Int = 0, val isNumber: Boolean = false, val isSecondary: Boolean = false)
             private data class ClipCard(val cardRect: RectF, val deleteRect: RectF, val index: Int, val text: String, val preview: String)
 
-            var hapticEnabled = true; var soundEnabled = true; var soundStyle = 0; var onKeyAction: ((Action) -> Unit)? = null
+            var hapticEnabled = true; var soundEnabled = true; var soundStyle = 0; var themeId = 0; private set; var onKeyAction: ((Action) -> Unit)? = null
             var layer = 0; private set; var shiftMode = 0; private set
             private var mode = PanelMode.KEYS; private var emojiCat = 0; private var isSensitive = false; private var enterLabel = "ENTER"; private var canSwitchIme = true
-            private var bottomInsetPx = 0; private var clipItems = emptyList<String>(); private var clipScrollY = 0f; private var maxClipScrollY = 0f
+            private var bottomInsetPx = 0; private var sideLeftInsetPx = 0; private var sideRightInsetPx = 0; private var lastWindowInsets: WindowInsetsCompat? = null
+            private var clipItems = emptyList<String>(); private var clipScrollY = 0f; private var maxClipScrollY = 0f
             private var keys = emptyList<KeyRect>(); private var clipCards = emptyList<ClipCard>()
             private var activeKey: KeyRect? = null; private var activePointerId = MotionEvent.INVALID_POINTER_ID; private var activeClipIdx = -1; private var activeClipDelete = false
             private val dp = resources.displayMetrics.density; private val handler = Handler(Looper.getMainLooper()); private var soundPlayer: KeySoundPlayer? = null
@@ -647,12 +715,39 @@ jobs:
             init {
               refreshColors()
               ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
-                val nav = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
-                if (nav != bottomInsetPx) { bottomInsetPx = nav; requestLayout() }
-                insets
+                lastWindowInsets = insets; applyInsets(insets); insets
               }
             }
 
+            override fun onAttachedToWindow() { super.onAttachedToWindow(); refreshWindowInsets() }
+            fun refreshWindowInsets() { requestApplyInsets(); post { lastWindowInsets?.let { applyInsets(it) } } }
+
+            private fun applyInsets(insets: WindowInsetsCompat) {
+              val navCutout = WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout()
+              val vis = insets.getInsets(navCutout); val tappable = insets.getInsets(WindowInsetsCompat.Type.tappableElement()); val ignored = insets.getInsetsIgnoringVisibility(navCutout)
+              val left = max(vis.left, max(tappable.left, ignored.left)); val right = max(vis.right, max(tappable.right, ignored.right))
+              var bottom = max(vis.bottom, max(tappable.bottom, ignored.bottom))
+              if (bottom == 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val raw = (context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager)?.currentWindowMetrics?.windowInsets
+                if (raw != null) { val c = WindowInsetsCompat.toWindowInsetsCompat(raw); bottom = max(c.getInsets(navCutout).bottom, c.getInsetsIgnoringVisibility(navCutout).bottom) }
+              }
+              if (bottom > 0 && isAttachedToWindow && height > 0) {
+                val pt = (parent as? View)?.translationY ?: 0f; val rt = rootView?.translationY ?: 0f
+                if (translationY == 0f && abs(pt) < 1f && abs(rt) < 1f) {
+                  val screenH = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) (context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager)?.currentWindowMetrics?.bounds?.height() ?: 0 else resources.displayMetrics.heightPixels
+                  if (screenH > 0) {
+                    val loc = IntArray(2); getLocationOnScreen(loc); val vb = loc[1] + height
+                    if (vb in (screenH / 2)..(screenH + 4)) bottom = (bottom - (screenH - vb).coerceAtLeast(0)).coerceAtLeast(0)
+                  }
+                }
+              }
+              var changed = false
+              if (bottom != bottomInsetPx) { bottomInsetPx = bottom; changed = true }
+              if (left != sideLeftInsetPx || right != sideRightInsetPx) { sideLeftInsetPx = left; sideRightInsetPx = right; rebuildKeys(width); changed = true }
+              if (changed) { baseDirty = true; requestLayout(); invalidate() }
+            }
+
+            fun setTheme(id: Int) { val s = id.coerceIn(0, KeyboardThemes.presets.lastIndex); if (s != themeId || cKey == 0) { themeId = s; refreshColors(); baseDirty = true; invalidate() } }
             fun setClips(list: List<String>) { clipItems = list; if (mode == PanelMode.CLIPBOARD) { rebuildKeys(width); invalidate() } }
             fun setFieldState(layer: Int, sensitive: Boolean, actionLabel: String, canSwitch: Boolean) { this.layer = layer; this.isSensitive = sensitive; this.enterLabel = actionLabel; this.canSwitchIme = canSwitch; if (mode == PanelMode.KEYS) { rebuildKeys(width); invalidate() } }
             fun setShift(mode: Int) { shiftMode = mode; rebuildKeys(width); invalidate() }
@@ -660,30 +755,9 @@ jobs:
             override fun onConfigurationChanged(newConfig: Configuration?) { super.onConfigurationChanged(newConfig); refreshColors(); baseDirty = true; invalidate() }
 
             private fun refreshColors() {
-              val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                cBg = context.getColor(if (dark) android.R.color.system_neutral1_900 else android.R.color.system_neutral1_100)
-                cKey = context.getColor(if (dark) android.R.color.system_neutral1_700 else android.R.color.system_neutral1_0)
-                cNumKey = context.getColor(if (dark) android.R.color.system_neutral1_800 else android.R.color.system_neutral1_50)
-                cModKey = context.getColor(if (dark) android.R.color.system_neutral2_800 else android.R.color.system_neutral2_200)
-                cAccent = context.getColor(if (dark) android.R.color.system_accent1_200 else android.R.color.system_accent1_600)
-                cOnAccent = context.getColor(if (dark) android.R.color.system_accent1_900 else android.R.color.system_neutral1_0)
-                cPressed = context.getColor(if (dark) android.R.color.system_accent1_700 else android.R.color.system_accent1_100)
-                cOnPressed = context.getColor(if (dark) android.R.color.system_accent1_100 else android.R.color.system_accent1_900)
-                cText = context.getColor(if (dark) android.R.color.system_neutral1_50 else android.R.color.system_neutral1_900)
-                cModText = context.getColor(if (dark) android.R.color.system_neutral2_100 else android.R.color.system_neutral2_800)
-                cMuted = context.getColor(if (dark) android.R.color.system_neutral2_300 else android.R.color.system_neutral2_600)
-                cPill = context.getColor(if (dark) android.R.color.system_neutral1_800 else android.R.color.system_neutral1_200)
-              } else {
-                cBg = if (dark) 0xFF181A1E.toInt() else 0xFFE9EEF4.toInt(); cKey = if (dark) 0xFF30343B.toInt() else 0xFFFFFFFF.toInt()
-                cNumKey = if (dark) 0xFF24272D.toInt() else 0xFFF5F7FB.toInt(); cModKey = if (dark) 0xFF394454.toInt() else 0xFFD9E3F4.toInt()
-                cAccent = if (dark) 0xFFA9C7FF.toInt() else 0xFF1D5BA6.toInt(); cOnAccent = if (dark) 0xFF003063.toInt() else 0xFFFFFFFF.toInt()
-                cPressed = if (dark) 0xFF00468C.toInt() else 0xFFD6E3FF.toInt(); cOnPressed = if (dark) 0xFFD6E3FF.toInt() else 0xFF001B3D.toInt()
-                cText = if (dark) 0xFFECEFF4.toInt() else 0xFF15181C.toInt(); cModText = if (dark) 0xFFD7E3F7.toInt() else 0xFF101C2B.toInt()
-                cMuted = if (dark) 0xFFB8BDC8.toInt() else 0xFF525864.toInt(); cPill = if (dark) 0xFF252930.toInt() else 0xFFDCE2EC.toInt()
-              }
-              cKeyShadow = if (dark) 0x66000000 else 0x26000000
-              cKeyBorder = if (dark) 0x1EFFFFFF else 0x16000000
+              val p = KeyboardThemes.resolve(context, themeId)
+              cBg = p.bg; cKey = p.key; cNumKey = p.numKey; cModKey = p.modKey; cAccent = p.accent; cOnAccent = p.onAccent
+              cPressed = p.pressed; cOnPressed = p.onPressed; cText = p.text; cModText = p.modText; cMuted = p.muted; cPill = p.pill; cKeyShadow = p.keyShadow; cKeyBorder = p.keyBorder
             }
 
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -696,7 +770,8 @@ jobs:
             private fun rebuildKeys(totalW: Int) {
               if (totalW <= 0) return
               val out = ArrayList<KeyRect>(56); val clipsOut = ArrayList<ClipCard>()
-              val maxW = min(totalW.toFloat(), 640f * dp); val startX = (totalW - maxW) / 2f + 5f * dp
+              val safeLeft = sideLeftInsetPx.toFloat(); val safeRight = (totalW - sideRightInsetPx).toFloat(); val safeSpan = (safeRight - safeLeft).coerceAtLeast(200f * dp)
+              val maxW = min(safeSpan, 640f * dp); val startX = safeLeft + (safeSpan - maxW) / 2f + 5f * dp
               val usableW = maxW - 10f * dp; val gap = 4.5f * dp; val rowGap = 7f * dp; var y = 6f * dp
               val tbH = 38f * dp; val btnW = 38f * dp; val rightEnd = startX + usableW
               out.add(KeyRect(RectF(rightEnd - btnW * 4 - gap * 3, y + 2f * dp, rightEnd - btnW * 3 - gap * 3, y + tbH - 2f * dp), "", Kind.TOGGLE_EMOJI, isSecondary = true))
@@ -805,7 +880,8 @@ jobs:
 
             private fun drawStaticKeyboard(canvas: Canvas, w: Int, h: Int) {
               bgPaint.color = cBg; canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), bgPaint)
-              val maxW = min(w.toFloat(), 640f * dp); val startX = (w - maxW) / 2f + 6f * dp
+              val safeLeft = sideLeftInsetPx.toFloat(); val safeRight = (w - sideRightInsetPx).toFloat(); val safeSpan = (safeRight - safeLeft).coerceAtLeast(200f * dp)
+              val maxW = min(safeSpan, 640f * dp); val startX = safeLeft + (safeSpan - maxW) / 2f + 6f * dp
               val pillW = 104f * dp; val pillH = 26f * dp
               tmpRect.set(startX, 12f * dp, startX + pillW, 12f * dp + pillH)
               keyPaint.color = cPill; canvas.drawRoundRect(tmpRect, pillH / 2f, pillH / 2f, keyPaint)
@@ -827,7 +903,8 @@ jobs:
               }
               drawStaticKeyboard(canvas, width, height)
               if (mode == PanelMode.CLIPBOARD) {
-                val maxW = min(width.toFloat(), 640f * dp); val startX = (width - maxW) / 2f + 6f * dp
+                val safeLeft = sideLeftInsetPx.toFloat(); val safeRight = (width - sideRightInsetPx).toFloat(); val safeSpan = (safeRight - safeLeft).coerceAtLeast(200f * dp)
+                val maxW = min(safeSpan, 640f * dp); val startX = safeLeft + (safeSpan - maxW) / 2f + 6f * dp
                 val shadowOffset = 1.6f * dp
                 val bodyTop = (6f + 38f + 7f + 34f + 7f) * dp; val listBottom = (6f + 38f + 7f + 38f + 46f * 3 + 7f * 4) * dp - 7f * dp
                 canvas.save(); canvas.clipRect(0f, bodyTop, width.toFloat(), listBottom)
@@ -1098,6 +1175,22 @@ jobs:
                   }
                   ElevatedCard(shape = RoundedCornerShape(22.dp)) {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Outlined.Palette, null, tint = colors.primary)
+                        Column { Text(stringResource(R.string.theme_section_title), style = MaterialTheme.typography.titleMedium); Text(stringResource(R.string.theme_section_desc), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) }
+                      }
+                      KeyboardThemeMiniPreview(stringResource(R.string.theme_preview_label), KeyboardThemes.resolve(ctx, settings.themeId))
+                      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        for (rowThemes in KeyboardThemes.presets.chunked(2)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                          for (preset in rowThemes) KeyboardThemeSwatchCard(stringResource(preset.nameRes), KeyboardThemes.resolve(ctx, preset.id), settings.themeId == preset.id, Modifier.weight(1f)) {
+                            settings = settings.copy(themeId = preset.id); KeyboardPrefs.update(ctx, settings)
+                          }
+                        }
+                      }
+                    }
+                  }
+                  ElevatedCard(shape = RoundedCornerShape(22.dp)) {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Icon(Icons.Outlined.Tune, null, tint = colors.primary); Text(stringResource(R.string.prefs_section_title), style = MaterialTheme.typography.titleMedium) }
                       ToggleRow(stringResource(R.string.pref_sound_title), stringResource(R.string.pref_sound_desc), settings.soundEnabled) {
                         settings = settings.copy(soundEnabled = it); KeyboardPrefs.update(ctx, settings)
@@ -1127,6 +1220,48 @@ jobs:
                   }
                   Spacer(Modifier.height(12.dp))
                 }
+              }
+            }
+          }
+
+          @Composable
+          private fun KeyboardThemeMiniPreview(label: String, palette: KeyboardThemeColors) {
+            val bg = Color(palette.bg); val key = Color(palette.key); val modKey = Color(palette.modKey); val accent = Color(palette.accent)
+            val onAccent = Color(palette.onAccent); val text = Color(palette.text); val modText = Color(palette.modText); val muted = Color(palette.muted); val border = Color(palette.keyBorder)
+            Surface(shape = RoundedCornerShape(18.dp), color = bg, border = BorderStroke(1.dp, border), modifier = Modifier.fillMaxWidth()) {
+              Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                  Surface(shape = RoundedCornerShape(50), color = Color(palette.pill)) { Text(label, style = MaterialTheme.typography.labelSmall, color = modText, modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)) }
+                  Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(key)); Box(Modifier.size(8.dp).clip(CircleShape).background(modKey)); Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
+                  }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                  listOf("Q", "W", "E", "R", "T", "Y").forEach { l ->
+                    Surface(shape = RoundedCornerShape(8.dp), color = key, border = BorderStroke(0.5.dp, border), modifier = Modifier.weight(1f).height(34.dp)) {
+                      Box(contentAlignment = Alignment.Center) { Text(l, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = text) }
+                    }
+                  }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                  Surface(shape = RoundedCornerShape(8.dp), color = modKey, border = BorderStroke(0.5.dp, border), modifier = Modifier.weight(1.2f).height(34.dp)) { Box(contentAlignment = Alignment.Center) { Text("?123", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = modText) } }
+                  Surface(shape = RoundedCornerShape(17.dp), color = key, border = BorderStroke(0.5.dp, border), modifier = Modifier.weight(3f).height(34.dp)) { Box(contentAlignment = Alignment.Center) { Text("English", style = MaterialTheme.typography.labelMedium, color = muted) } }
+                  Surface(shape = RoundedCornerShape(17.dp), color = accent, modifier = Modifier.weight(1.4f).height(34.dp)) { Box(contentAlignment = Alignment.Center) { Text("Go", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = onAccent) } }
+                }
+              }
+            }
+          }
+
+          @Composable
+          private fun KeyboardThemeSwatchCard(name: String, palette: KeyboardThemeColors, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+            val colors = MaterialTheme.colorScheme
+            Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = if (selected) colors.primaryContainer.copy(alpha = 0.65f) else colors.surfaceContainerLow, border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) colors.primary else colors.outlineVariant.copy(alpha = 0.5f)), modifier = modifier.height(58.dp)) {
+              Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(shape = CircleShape, color = Color(palette.bg), border = BorderStroke(1.dp, colors.outlineVariant), modifier = Modifier.size(28.dp)) {
+                  Box(contentAlignment = Alignment.Center) { Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { Box(Modifier.size(8.dp).clip(CircleShape).background(Color(palette.key))); Box(Modifier.size(8.dp).clip(CircleShape).background(Color(palette.accent))) } }
+                }
+                Text(name, style = MaterialTheme.typography.labelLarge, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, color = if (selected) colors.onPrimaryContainer else colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (selected) Icon(Icons.Filled.CheckCircle, null, tint = colors.primary, modifier = Modifier.size(18.dp))
               }
             }
           }
