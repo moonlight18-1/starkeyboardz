@@ -39,56 +39,83 @@ import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.SpaceBar
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Vibration
+import androidx.compose.material.icons.outlined.VolumeOff
+import androidx.compose.material.icons.outlined.VolumeUp
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -96,22 +123,29 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -1684,6 +1718,22 @@ class KeyboardCanvasView(context: Context) : View(context) {
 // 4. COMPANION SETUP & LIVE TEST ACTIVITY (MainActivity)
 // ============================================================================
 
+private enum class StudioTab { STUDIO, THEMES, CONTROLS }
+
+private val StarUiFontFamily = FontFamily(Font(R.font.be_vietnam_pro, FontWeight.Normal))
+private val StarMonoFontFamily = FontFamily(Font(R.font.jetbrains_mono, FontWeight.Normal))
+
+private val StarTypography = Typography(
+  headlineSmall = Typography().headlineSmall.copy(fontFamily = StarUiFontFamily, fontWeight = FontWeight.Bold),
+  titleLarge = Typography().titleLarge.copy(fontFamily = StarUiFontFamily, fontWeight = FontWeight.Bold),
+  titleMedium = Typography().titleMedium.copy(fontFamily = StarUiFontFamily, fontWeight = FontWeight.SemiBold),
+  bodyLarge = Typography().bodyLarge.copy(fontFamily = StarUiFontFamily),
+  bodyMedium = Typography().bodyMedium.copy(fontFamily = StarUiFontFamily),
+  labelLarge = Typography().labelLarge.copy(fontFamily = StarUiFontFamily, fontWeight = FontWeight.SemiBold),
+  labelMedium = Typography().labelMedium.copy(fontFamily = StarUiFontFamily),
+  labelSmall = Typography().labelSmall.copy(fontFamily = StarMonoFontFamily, letterSpacing = 0.4.sp),
+)
+
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -1703,7 +1753,7 @@ class MainActivity : ComponentActivity() {
         dark -> darkColorScheme(primary = Color(0xFFA9C7FF), secondaryContainer = Color(0xFF3C4858))
         else -> lightColorScheme(primary = Color(0xFF1D5BA6), secondaryContainer = Color(0xFFD7E3F7))
       }
-      MaterialTheme(colorScheme = scheme) { CompanionSetupScreen() }
+      MaterialTheme(colorScheme = scheme, typography = StarTypography) { CompanionSetupScreen() }
     }
   }
 
@@ -1725,7 +1775,9 @@ fun CompanionSetupScreen() {
   val colors = MaterialTheme.colorScheme
   var status by remember { mutableStateOf(queryImeStatus(ctx)) }
   var settings by remember { mutableStateOf(KeyboardPrefs.read(ctx)) }
+  var clipCount by remember { mutableIntStateOf(KeyboardPrefs.readClips(ctx).size) }
   var testText by remember { mutableStateOf("") }
+  var activeTab by remember { mutableStateOf(StudioTab.STUDIO) }
   val soundPreviewer = remember { KeySoundPlayer(ctx.applicationContext) }
 
   DisposableEffect(Unit) {
@@ -1735,160 +1787,548 @@ fun CompanionSetupScreen() {
   LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
     status = queryImeStatus(ctx)
     settings = KeyboardPrefs.read(ctx)
+    clipCount = KeyboardPrefs.readClips(ctx).size
   }
 
-  Scaffold(contentWindowInsets = WindowInsets.safeDrawing, containerColor = colors.background) { pad ->
-    Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopCenter) {
-      Column(
-        Modifier.widthIn(max = 620.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-      ) {
-        Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(colors.primaryContainer)) {
-          Row(
-            Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(colors.primaryContainer, colors.secondaryContainer))).padding(20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+  BackHandler(enabled = activeTab != StudioTab.STUDIO) {
+    activeTab = StudioTab.STUDIO
+  }
+
+  val activePalette = KeyboardThemes.resolve(ctx, settings.themeId)
+  val ambientGlow by animateColorAsState(
+    targetValue = Color(activePalette.accent).copy(alpha = 0.16f),
+    animationSpec = spring(stiffness = 300f),
+    label = "ambientGlow",
+  )
+
+  val navItems = listOf(
+    Triple(StudioTab.STUDIO, stringResource(R.string.nav_studio), Icons.Filled.Keyboard to Icons.Outlined.Keyboard),
+    Triple(StudioTab.THEMES, stringResource(R.string.nav_themes), Icons.Filled.Palette to Icons.Outlined.Palette),
+    Triple(StudioTab.CONTROLS, stringResource(R.string.nav_controls), Icons.Filled.Tune to Icons.Outlined.Tune),
+  )
+
+  BoxWithConstraints(
+    Modifier
+      .fillMaxSize()
+      .background(colors.background)
+      .drawBehind {
+        drawCircle(
+          brush = Brush.radialGradient(
+            colors = listOf(ambientGlow, Color.Transparent),
+            center = Offset(size.width * 0.85f, size.height * 0.10f),
+            radius = max(size.width, size.height) * 0.65f,
+          ),
+        )
+      },
+  ) {
+    val useRail = maxWidth >= 600.dp
+
+    Scaffold(
+      containerColor = Color.Transparent,
+      contentWindowInsets = WindowInsets.safeDrawing,
+      bottomBar = {
+        if (!useRail) {
+          NavigationBar(
+            containerColor = colors.surfaceContainer.copy(alpha = 0.94f),
+            windowInsets = WindowInsets.navigationBars,
           ) {
-            Image(
-              painter = painterResource(R.drawable.vibekey_icon_1795950439848),
-              contentDescription = "Star Keyboard icon",
-              contentScale = ContentScale.Crop,
-              modifier = Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)),
-            )
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-              Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = colors.onPrimaryContainer)
-                Surface(shape = RoundedCornerShape(50), color = colors.primary) {
-                  Text(stringResource(R.string.version_badge), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = colors.onPrimary, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
-                }
-              }
-              Text(stringResource(R.string.hero_subtitle), style = MaterialTheme.typography.bodyMedium, color = colors.onPrimaryContainer.copy(alpha = 0.8f))
-              val ready = status.isEnabled && status.isSelected
-              Surface(shape = RoundedCornerShape(50), color = if (ready) colors.tertiaryContainer else colors.secondaryContainer) {
-                Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                  Icon(if (ready) Icons.Filled.CheckCircle else Icons.Outlined.AutoAwesome, null, Modifier.size(14.dp))
-                  Text(
-                    stringResource(if (ready) R.string.status_ready else if (status.isEnabled) R.string.status_enabled_not_selected else R.string.status_not_enabled),
-                    style = MaterialTheme.typography.labelSmall,
-                  )
-                }
-              }
+            navItems.forEach { (tab, label, icons) ->
+              val selected = activeTab == tab
+              NavigationBarItem(
+                selected = selected,
+                onClick = { activeTab = tab },
+                icon = { Icon(if (selected) icons.first else icons.second, contentDescription = label) },
+                label = { Text(label) },
+                modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}"),
+              )
+            }
+          }
+        }
+      },
+    ) { innerPadding ->
+      Row(
+        Modifier
+          .fillMaxSize()
+          .padding(innerPadding),
+      ) {
+        if (useRail) {
+          NavigationRail(
+            containerColor = colors.surfaceContainer.copy(alpha = 0.82f),
+            modifier = Modifier.fillMaxHeight().padding(vertical = 12.dp),
+          ) {
+            Spacer(Modifier.height(8.dp))
+            navItems.forEach { (tab, label, icons) ->
+              val selected = activeTab == tab
+              NavigationRailItem(
+                selected = selected,
+                onClick = { activeTab = tab },
+                icon = { Icon(if (selected) icons.first else icons.second, contentDescription = label) },
+                label = { Text(label) },
+                modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}"),
+              )
             }
           }
         }
 
-        ElevatedCard(shape = RoundedCornerShape(22.dp)) {
-          Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+          Column(
+            Modifier
+              .widthIn(max = 680.dp)
+              .fillMaxSize()
+              .verticalScroll(rememberScrollState())
+              .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+          ) {
+            StudioTopBar(
+              status = status,
+              onStatusClick = {
+                if (!status.isEnabled) {
+                  ctx.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+                } else if (!status.isSelected) {
+                  (ctx.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
+                } else {
+                  activeTab = StudioTab.STUDIO
+                }
+              },
+            )
+
+            Crossfade(targetState = activeTab, label = "studioTabCrossfade") { tab ->
+              when (tab) {
+                StudioTab.STUDIO -> StudioHomeTab(
+                  status = status,
+                  settings = settings,
+                  activePalette = activePalette,
+                  testText = testText,
+                  onTestTextChange = { testText = it },
+                  onOpenSettings = { ctx.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) },
+                  onOpenPicker = { (ctx.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker() },
+                  onJumpTab = { activeTab = it },
+                )
+                StudioTab.THEMES -> ThemesStudioTab(
+                  settings = settings,
+                  activePalette = activePalette,
+                  onSelectTheme = { themeId ->
+                    settings = settings.copy(themeId = themeId)
+                    KeyboardPrefs.update(ctx, settings)
+                  },
+                )
+                StudioTab.CONTROLS -> ControlsStudioTab(
+                  settings = settings,
+                  clipCount = clipCount,
+                  onUpdateSettings = { updated ->
+                    settings = updated
+                    KeyboardPrefs.update(ctx, updated)
+                  },
+                  onPreviewSound = { styleId ->
+                    soundPreviewer.play(KeySoundPlayer.ROLE_KEY, styleId, preview = true)
+                  },
+                  onClearClips = {
+                    KeyboardPrefs.saveClips(ctx, emptyList())
+                    clipCount = 0
+                  },
+                )
+              }
+            }
+            Spacer(Modifier.height(8.dp))
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun StudioTopBar(status: ImeStatus, onStatusClick: () -> Unit) {
+  val colors = MaterialTheme.colorScheme
+  val ready = status.isEnabled && status.isSelected
+  Row(
+    Modifier.fillMaxWidth().padding(vertical = 4.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.SpaceBetween,
+  ) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      Image(
+        painter = painterResource(R.drawable.vibekey_icon_1795950439848),
+        contentDescription = "Star Keyboard icon",
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)),
+      )
+      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(
+            stringResource(R.string.app_name),
+            style = MaterialTheme.typography.titleLarge,
+            color = colors.onBackground,
+          )
+          Surface(shape = RoundedCornerShape(50), color = colors.primaryContainer) {
+            Text(
+              stringResource(R.string.version_badge),
+              style = MaterialTheme.typography.labelSmall,
+              fontWeight = FontWeight.Bold,
+              color = colors.onPrimaryContainer,
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+          }
+        }
+        Text(
+          stringResource(R.string.hero_subtitle),
+          style = MaterialTheme.typography.bodySmall,
+          color = colors.onSurfaceVariant,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+    }
+
+    Surface(
+      onClick = onStatusClick,
+      shape = RoundedCornerShape(50),
+      color = if (ready) colors.tertiaryContainer else colors.secondaryContainer,
+      border = BorderStroke(1.dp, if (ready) colors.tertiary.copy(alpha = 0.35f) else colors.outlineVariant),
+    ) {
+      Row(
+        Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        Icon(
+          if (ready) Icons.Filled.CheckCircle else Icons.Outlined.AutoAwesome,
+          contentDescription = null,
+          tint = if (ready) colors.onTertiaryContainer else colors.onSecondaryContainer,
+          modifier = Modifier.size(15.dp),
+        )
+        Text(
+          stringResource(
+            if (ready) R.string.status_ready
+            else if (status.isEnabled) R.string.status_enabled_not_selected
+            else R.string.status_not_enabled,
+          ),
+          style = MaterialTheme.typography.labelMedium,
+          fontWeight = FontWeight.SemiBold,
+          color = if (ready) colors.onTertiaryContainer else colors.onSecondaryContainer,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun StudioHomeTab(
+  status: ImeStatus,
+  settings: KeyboardSettings,
+  activePalette: KeyboardThemeColors,
+  testText: String,
+  onTestTextChange: (String) -> Unit,
+  onOpenSettings: () -> Unit,
+  onOpenPicker: () -> Unit,
+  onJumpTab: (StudioTab) -> Unit,
+) {
+  val colors = MaterialTheme.colorScheme
+  val stepsDone = (if (status.isEnabled) 1 else 0) + (if (status.isSelected) 1 else 0)
+  val ready = stepsDone == 2
+
+  Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    if (!ready) {
+      Card(
+        shape = RoundedCornerShape(26.dp),
+        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerHigh),
+        border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.25f)),
+      ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+          Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              Icon(Icons.Default.Keyboard, null, tint = colors.primary)
+              Icon(Icons.Filled.Keyboard, null, tint = colors.primary)
               Text(stringResource(R.string.setup_section_title), style = MaterialTheme.typography.titleMedium)
             }
-            StepRow(stringResource(R.string.step_1_title), stringResource(R.string.step_1_desc), status.isEnabled, stringResource(R.string.step_1_done), stringResource(R.string.step_1_button), true, "enable_keyboard_button") {
-              ctx.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+            Text(
+              stringResource(R.string.setup_progress_label, stepsDone),
+              style = MaterialTheme.typography.labelSmall,
+              color = colors.primary,
+            )
+          }
+          LinearProgressIndicator(
+            progress = { stepsDone / 2f },
+            modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(50)),
+          )
+          StepRow(
+            title = stringResource(R.string.step_1_title),
+            desc = stringResource(R.string.step_1_desc),
+            done = status.isEnabled,
+            doneText = stringResource(R.string.step_1_done),
+            btnText = stringResource(R.string.step_1_button),
+            enabled = true,
+            tag = "enable_keyboard_button",
+            onClick = onOpenSettings,
+          )
+          HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.4f))
+          StepRow(
+            title = stringResource(R.string.step_2_title),
+            desc = stringResource(R.string.step_2_desc),
+            done = status.isSelected,
+            doneText = stringResource(R.string.step_2_done),
+            btnText = stringResource(R.string.step_2_button),
+            enabled = status.isEnabled,
+            tag = "select_keyboard_button",
+            onClick = onOpenPicker,
+          )
+        }
+      }
+    } else {
+      Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = colors.primaryContainer.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.2f)),
+      ) {
+        Row(
+          Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          Surface(shape = CircleShape, color = colors.primary, modifier = Modifier.size(38.dp)) {
+            Box(contentAlignment = Alignment.Center) {
+              Icon(Icons.Filled.CheckCircle, null, tint = colors.onPrimary, modifier = Modifier.size(20.dp))
             }
-            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.4f))
-            StepRow(stringResource(R.string.step_2_title), stringResource(R.string.step_2_desc), status.isSelected, stringResource(R.string.step_2_done), stringResource(R.string.step_2_button), status.isEnabled, "select_keyboard_button") {
-              (ctx.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
+          }
+          Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(R.string.setup_all_set_title), style = MaterialTheme.typography.titleMedium, color = colors.onPrimaryContainer)
+            Text(stringResource(R.string.setup_all_set_desc), style = MaterialTheme.typography.bodySmall, color = colors.onPrimaryContainer.copy(alpha = 0.8f))
+          }
+          FilledTonalButton(
+            onClick = onOpenPicker,
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+            modifier = Modifier.testTag("select_keyboard_button"),
+          ) {
+            Icon(Icons.Outlined.SwapHoriz, null, Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(R.string.switch_keyboard_btn))
+          }
+        }
+      }
+    }
+
+    ElevatedCard(
+      shape = RoundedCornerShape(26.dp),
+      colors = CardDefaults.elevatedCardColors(containerColor = colors.surfaceContainerLow),
+    ) {
+      Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val wordCount = remember(testText) {
+          testText.trim().split(Regex("\\s+")).count { it.isNotEmpty() }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(Icons.Filled.SpaceBar, null, tint = colors.primary)
+            Column {
+              Text(stringResource(R.string.playground_title), style = MaterialTheme.typography.titleMedium)
+              Text(
+                stringResource(R.string.playground_stats, testText.length, wordCount),
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.onSurfaceVariant,
+              )
+            }
+          }
+          AnimatedVisibility(testText.isNotEmpty()) {
+            IconButton(onClick = { onTestTextChange("") }, modifier = Modifier.testTag("clear_playground_button")) {
+              Icon(Icons.Filled.Close, stringResource(R.string.playground_clear))
             }
           }
         }
-
-        ElevatedCard(shape = RoundedCornerShape(22.dp)) {
-          Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-              Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Default.SpaceBar, null, tint = colors.primary)
-                Text(stringResource(R.string.playground_title), style = MaterialTheme.typography.titleMedium)
-              }
-              AnimatedVisibility(testText.isNotEmpty()) {
-                IconButton(onClick = { testText = "" }, modifier = Modifier.testTag("clear_playground_button")) {
-                  Icon(Icons.Default.Close, stringResource(R.string.playground_clear))
-                }
-              }
-            }
-            OutlinedTextField(
-              value = testText,
-              onValueChange = { testText = it },
-              placeholder = { Text(stringResource(R.string.playground_hint)) },
-              minLines = 3,
-              shape = RoundedCornerShape(16.dp),
-              modifier = Modifier.fillMaxWidth().testTag("typing_playground_input"),
+        OutlinedTextField(
+          value = testText,
+          onValueChange = onTestTextChange,
+          placeholder = { Text(stringResource(R.string.playground_hint)) },
+          minLines = 3,
+          shape = RoundedCornerShape(18.dp),
+          modifier = Modifier.fillMaxWidth().testTag("typing_playground_input"),
+        )
+        val phrases = listOf(
+          stringResource(R.string.playground_chip_1),
+          stringResource(R.string.playground_chip_2),
+          stringResource(R.string.playground_chip_3),
+        )
+        Row(
+          Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          phrases.forEach { sample ->
+            AssistChip(
+              onClick = {
+                onTestTextChange(if (testText.isBlank()) sample else "$testText $sample")
+              },
+              label = { Text(sample, style = MaterialTheme.typography.labelMedium) },
             )
           }
         }
+      }
+    }
 
-        ElevatedCard(shape = RoundedCornerShape(22.dp)) {
-          Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              Icon(Icons.Outlined.Palette, null, tint = colors.primary)
-              Column {
-                Text(stringResource(R.string.theme_section_title), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.theme_section_desc), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-              }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      val themePreset = KeyboardThemes.presets.getOrElse(settings.themeId) { KeyboardThemes.presets.first() }
+      Surface(
+        onClick = { onJumpTab(StudioTab.THEMES) },
+        shape = RoundedCornerShape(24.dp),
+        color = colors.surfaceContainer,
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.5f)),
+        modifier = Modifier.weight(1f),
+      ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+              Box(Modifier.size(14.dp).clip(CircleShape).background(Color(activePalette.bg)))
+              Box(Modifier.size(14.dp).clip(CircleShape).background(Color(activePalette.key)))
+              Box(Modifier.size(14.dp).clip(CircleShape).background(Color(activePalette.accent)))
             }
-            val activePalette = KeyboardThemes.resolve(ctx, settings.themeId)
-            KeyboardThemeMiniPreview(
-              label = stringResource(R.string.theme_preview_label),
-              palette = activePalette,
+            Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
+          }
+          Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(R.string.quick_theme_label), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            Text(stringResource(themePreset.nameRes), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          }
+        }
+      }
+
+      val soundLabel = if (!settings.soundEnabled) stringResource(R.string.sound_off_label) else when (settings.soundStyle) {
+        KeySoundPlayer.STYLE_MECHANICAL -> stringResource(R.string.sound_mechanical)
+        KeySoundPlayer.STYLE_POP -> stringResource(R.string.sound_pop)
+        KeySoundPlayer.STYLE_TYPEWRITER -> stringResource(R.string.sound_typewriter)
+        else -> stringResource(R.string.sound_system)
+      }
+      Surface(
+        onClick = { onJumpTab(StudioTab.CONTROLS) },
+        shape = RoundedCornerShape(24.dp),
+        color = colors.surfaceContainer,
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.5f)),
+        modifier = Modifier.weight(1f),
+      ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+              if (settings.soundEnabled) Icons.Outlined.VolumeUp else Icons.Outlined.VolumeOff,
+              contentDescription = null,
+              tint = if (settings.soundEnabled) colors.primary else colors.onSurfaceVariant,
+              modifier = Modifier.size(20.dp),
+            )
+            Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
+          }
+          Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(R.string.quick_sound_label), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            Text(soundLabel, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun ThemesStudioTab(
+  settings: KeyboardSettings,
+  activePalette: KeyboardThemeColors,
+  onSelectTheme: (Int) -> Unit,
+) {
+  val ctx = LocalContext.current
+  val colors = MaterialTheme.colorScheme
+
+  Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    KeyboardFullMiniPreview(
+      label = stringResource(R.string.theme_preview_label),
+      palette = activePalette,
+    )
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      Text(stringResource(R.string.theme_section_title), style = MaterialTheme.typography.titleMedium)
+      Text(stringResource(R.string.theme_section_desc), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      for (rowThemes in KeyboardThemes.presets.chunked(2)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+          for (preset in rowThemes) {
+            val previewColors = KeyboardThemes.resolve(ctx, preset.id)
+            val selected = settings.themeId == preset.id
+            KeyboardThemeSwatchCard(
+              name = stringResource(preset.nameRes),
+              palette = previewColors,
+              selected = selected,
+              modifier = Modifier.weight(1f).testTag("theme_option_${preset.id}"),
+              onClick = { onSelectTheme(preset.id) },
+            )
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun ControlsStudioTab(
+  settings: KeyboardSettings,
+  clipCount: Int,
+  onUpdateSettings: (KeyboardSettings) -> Unit,
+  onPreviewSound: (Int) -> Unit,
+  onClearClips: () -> Unit,
+) {
+  val colors = MaterialTheme.colorScheme
+
+  Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    ElevatedCard(
+      shape = RoundedCornerShape(24.dp),
+      colors = CardDefaults.elevatedCardColors(containerColor = colors.surfaceContainerLow),
+    ) {
+      Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        ToggleRow(
+          icon = Icons.Outlined.VolumeUp,
+          title = stringResource(R.string.pref_sound_title),
+          desc = stringResource(R.string.pref_sound_desc),
+          checked = settings.soundEnabled,
+          tag = "sound_switch",
+        ) { enabled ->
+          val updated = settings.copy(soundEnabled = enabled)
+          onUpdateSettings(updated)
+          if (enabled) onPreviewSound(updated.soundStyle)
+        }
+
+        AnimatedVisibility(settings.soundEnabled) {
+          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+              Icon(Icons.Outlined.GraphicEq, null, tint = colors.primary, modifier = Modifier.size(16.dp))
+              Text(stringResource(R.string.sound_style_label), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+            }
+            val soundProfiles = listOf(
+              Triple(KeySoundPlayer.STYLE_SYSTEM, R.string.sound_system, R.string.sound_system_desc),
+              Triple(KeySoundPlayer.STYLE_MECHANICAL, R.string.sound_mechanical, R.string.sound_mechanical_desc),
+              Triple(KeySoundPlayer.STYLE_POP, R.string.sound_pop, R.string.sound_pop_desc),
+              Triple(KeySoundPlayer.STYLE_TYPEWRITER, R.string.sound_typewriter, R.string.sound_typewriter_desc),
             )
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-              for (rowThemes in KeyboardThemes.presets.chunked(2)) {
+              for (rowItems in soundProfiles.chunked(2)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                  for (preset in rowThemes) {
-                    val previewColors = KeyboardThemes.resolve(ctx, preset.id)
-                    val selected = settings.themeId == preset.id
-                    KeyboardThemeSwatchCard(
-                      name = stringResource(preset.nameRes),
-                      palette = previewColors,
-                      selected = selected,
-                      modifier = Modifier.weight(1f).testTag("theme_option_${preset.id}"),
+                  for ((id, titleRes, descRes) in rowItems) {
+                    val selected = settings.soundStyle == id
+                    Surface(
                       onClick = {
-                        settings = settings.copy(themeId = preset.id)
-                        KeyboardPrefs.update(ctx, settings)
+                        onUpdateSettings(settings.copy(soundStyle = id))
+                        onPreviewSound(id)
                       },
-                    )
-                  }
-                }
-              }
-            }
-          }
-        }
-
-        ElevatedCard(shape = RoundedCornerShape(22.dp)) {
-          Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              Icon(Icons.Outlined.Tune, null, tint = colors.primary)
-              Text(stringResource(R.string.prefs_section_title), style = MaterialTheme.typography.titleMedium)
-            }
-            ToggleRow(stringResource(R.string.pref_sound_title), stringResource(R.string.pref_sound_desc), settings.soundEnabled, "sound_switch") {
-              settings = settings.copy(soundEnabled = it); KeyboardPrefs.update(ctx, settings)
-              if (it) soundPreviewer.play(KeySoundPlayer.ROLE_KEY, settings.soundStyle, preview = true)
-            }
-            AnimatedVisibility(settings.soundEnabled) {
-              Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                  Icon(Icons.Outlined.GraphicEq, null, tint = colors.primary, modifier = Modifier.size(16.dp))
-                  Text(stringResource(R.string.sound_style_label), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
-                }
-                val soundOptions = listOf(
-                  KeySoundPlayer.STYLE_SYSTEM to stringResource(R.string.sound_system),
-                  KeySoundPlayer.STYLE_MECHANICAL to stringResource(R.string.sound_mechanical),
-                  KeySoundPlayer.STYLE_POP to stringResource(R.string.sound_pop),
-                  KeySoundPlayer.STYLE_TYPEWRITER to stringResource(R.string.sound_typewriter),
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                  for (rowItems in soundOptions.chunked(2)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                      for ((id, label) in rowItems) {
-                        FilterChip(
-                          selected = settings.soundStyle == id,
-                          onClick = {
-                            settings = settings.copy(soundStyle = id)
-                            KeyboardPrefs.update(ctx, settings)
-                            soundPreviewer.play(KeySoundPlayer.ROLE_KEY, id, preview = true)
-                          },
-                          label = { Text(label) },
-                          modifier = Modifier.weight(1f).testTag("sound_style_chip_$id"),
+                      shape = RoundedCornerShape(16.dp),
+                      color = if (selected) colors.primaryContainer.copy(alpha = 0.72f) else colors.surfaceContainer,
+                      border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) colors.primary else colors.outlineVariant.copy(alpha = 0.5f)),
+                      modifier = Modifier.weight(1f).testTag("sound_style_chip_$id"),
+                    ) {
+                      Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                          Text(
+                            stringResource(titleRes),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (selected) colors.onPrimaryContainer else colors.onSurface,
+                          )
+                          if (selected) Icon(Icons.Filled.CheckCircle, null, tint = colors.primary, modifier = Modifier.size(16.dp))
+                        }
+                        Text(
+                          stringResource(descRes),
+                          style = MaterialTheme.typography.bodySmall,
+                          color = if (selected) colors.onPrimaryContainer.copy(alpha = 0.8f) else colors.onSurfaceVariant,
+                          maxLines = 1,
+                          overflow = TextOverflow.Ellipsis,
                         )
                       }
                     }
@@ -1896,47 +2336,109 @@ fun CompanionSetupScreen() {
                 }
               }
             }
-            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.4f))
-            ToggleRow(stringResource(R.string.pref_haptic_title), stringResource(R.string.pref_haptic_desc), settings.hapticEnabled, "haptic_switch") {
-              settings = settings.copy(hapticEnabled = it); KeyboardPrefs.update(ctx, settings)
-            }
-            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.4f))
-            ToggleRow(stringResource(R.string.pref_autocap_title), stringResource(R.string.pref_autocap_desc), settings.autoCapEnabled, "autocap_switch") {
-              settings = settings.copy(autoCapEnabled = it); KeyboardPrefs.update(ctx, settings)
-            }
-            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.4f))
-            ToggleRow(stringResource(R.string.pref_doublespace_title), stringResource(R.string.pref_doublespace_desc), settings.doubleSpacePeriod, "doublespace_switch") {
-              settings = settings.copy(doubleSpacePeriod = it); KeyboardPrefs.update(ctx, settings)
-            }
           }
         }
-        Spacer(Modifier.height(12.dp))
+      }
+    }
+
+    ElevatedCard(
+      shape = RoundedCornerShape(24.dp),
+      colors = CardDefaults.elevatedCardColors(containerColor = colors.surfaceContainerLow),
+    ) {
+      Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          Icon(Icons.Outlined.Tune, null, tint = colors.primary)
+          Text(stringResource(R.string.prefs_section_title), style = MaterialTheme.typography.titleMedium)
+        }
+        ToggleRow(
+          icon = Icons.Outlined.Vibration,
+          title = stringResource(R.string.pref_haptic_title),
+          desc = stringResource(R.string.pref_haptic_desc),
+          checked = settings.hapticEnabled,
+          tag = "haptic_switch",
+        ) { onUpdateSettings(settings.copy(hapticEnabled = it)) }
+        HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.4f))
+        ToggleRow(
+          icon = Icons.Outlined.TextFields,
+          title = stringResource(R.string.pref_autocap_title),
+          desc = stringResource(R.string.pref_autocap_desc),
+          checked = settings.autoCapEnabled,
+          tag = "autocap_switch",
+        ) { onUpdateSettings(settings.copy(autoCapEnabled = it)) }
+        HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.4f))
+        ToggleRow(
+          icon = Icons.Filled.SpaceBar,
+          title = stringResource(R.string.pref_doublespace_title),
+          desc = stringResource(R.string.pref_doublespace_desc),
+          checked = settings.doubleSpacePeriod,
+          tag = "doublespace_switch",
+        ) { onUpdateSettings(settings.copy(doubleSpacePeriod = it)) }
+      }
+    }
+
+    Surface(
+      shape = RoundedCornerShape(24.dp),
+      color = colors.surfaceContainer,
+      border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.45f)),
+    ) {
+      Row(
+        Modifier.fillMaxWidth().padding(18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        Surface(shape = RoundedCornerShape(14.dp), color = colors.secondaryContainer, modifier = Modifier.size(42.dp)) {
+          Box(contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.ContentPaste, null, tint = colors.onSecondaryContainer, modifier = Modifier.size(20.dp))
+          }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Text(stringResource(R.string.clipboard_vault_title), style = MaterialTheme.typography.titleMedium)
+          Text(
+            if (clipCount > 0) stringResource(R.string.clipboard_vault_count, clipCount)
+            else stringResource(R.string.clipboard_vault_empty),
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant,
+          )
+        }
+        if (clipCount > 0) {
+          OutlinedButton(
+            onClick = onClearClips,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.testTag("clear_clipboard_vault_button"),
+          ) {
+            Icon(Icons.Outlined.DeleteSweep, null, Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(stringResource(R.string.clipboard_vault_clear))
+          }
+        }
       }
     }
   }
 }
 
 @Composable
-private fun KeyboardThemeMiniPreview(label: String, palette: KeyboardThemeColors) {
-  val bg = Color(palette.bg)
-  val key = Color(palette.key)
-  val modKey = Color(palette.modKey)
-  val accent = Color(palette.accent)
-  val onAccent = Color(palette.onAccent)
-  val text = Color(palette.text)
-  val modText = Color(palette.modText)
-  val muted = Color(palette.muted)
+private fun KeyboardFullMiniPreview(label: String, palette: KeyboardThemeColors) {
+  val bg by animateColorAsState(Color(palette.bg), label = "prevBg")
+  val key by animateColorAsState(Color(palette.key), label = "prevKey")
+  val modKey by animateColorAsState(Color(palette.modKey), label = "prevMod")
+  val accent by animateColorAsState(Color(palette.accent), label = "prevAcc")
+  val onAccent by animateColorAsState(Color(palette.onAccent), label = "prevOnAcc")
+  val text by animateColorAsState(Color(palette.text), label = "prevText")
+  val modText by animateColorAsState(Color(palette.modText), label = "prevModText")
+  val muted by animateColorAsState(Color(palette.muted), label = "prevMuted")
+  val pill by animateColorAsState(Color(palette.pill), label = "prevPill")
   val border = Color(palette.keyBorder)
 
   Surface(
-    shape = RoundedCornerShape(18.dp),
+    shape = RoundedCornerShape(24.dp),
     color = bg,
     border = BorderStroke(1.dp, border),
+    shadowElevation = 2.dp,
     modifier = Modifier.fillMaxWidth(),
   ) {
-    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Surface(shape = RoundedCornerShape(50), color = Color(palette.pill)) {
+        Surface(shape = RoundedCornerShape(50), color = pill) {
           Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
@@ -1944,57 +2446,73 @@ private fun KeyboardThemeMiniPreview(label: String, palette: KeyboardThemeColors
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
           )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-          Box(Modifier.size(8.dp).clip(CircleShape).background(key))
-          Box(Modifier.size(8.dp).clip(CircleShape).background(modKey))
-          Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+          Box(Modifier.size(9.dp).clip(CircleShape).background(key))
+          Box(Modifier.size(9.dp).clip(CircleShape).background(modKey))
+          Box(Modifier.size(9.dp).clip(CircleShape).background(accent))
         }
       }
-      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf("Q", "W", "E", "R", "T", "Y").forEach { letter ->
-          Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = key,
-            border = BorderStroke(0.5.dp, border),
-            modifier = Modifier.weight(1f).height(34.dp),
-          ) {
-            Box(contentAlignment = Alignment.Center) {
-              Text(letter, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = text)
-            }
-          }
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        listOf("Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P").forEach { letter ->
+          PreviewKeyCap(letter, key, border, text, Modifier.weight(1f))
         }
       }
-      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Surface(
-          shape = RoundedCornerShape(8.dp),
-          color = modKey,
-          border = BorderStroke(0.5.dp, border),
-          modifier = Modifier.weight(1.2f).height(34.dp),
-        ) {
-          Box(contentAlignment = Alignment.Center) {
-            Text("?123", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = modText)
-          }
+      Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        listOf("A", "S", "D", "F", "G", "H", "J", "K", "L").forEach { letter ->
+          PreviewKeyCap(letter, key, border, text, Modifier.weight(1f))
         }
+      }
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        PreviewKeyCap("⇧", modKey, border, modText, Modifier.weight(1.35f))
+        listOf("Z", "X", "C", "V", "B", "N", "M").forEach { letter ->
+          PreviewKeyCap(letter, key, border, text, Modifier.weight(1f))
+        }
+        PreviewKeyCap("⌫", modKey, border, modText, Modifier.weight(1.35f))
+      }
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        PreviewKeyCap("?123", modKey, border, modText, Modifier.weight(1.4f))
+        PreviewKeyCap(",", modKey, border, modText, Modifier.weight(0.8f))
         Surface(
-          shape = RoundedCornerShape(17.dp),
+          shape = RoundedCornerShape(15.dp),
           color = key,
           border = BorderStroke(0.5.dp, border),
-          modifier = Modifier.weight(3f).height(34.dp),
+          modifier = Modifier.weight(3.8f).height(30.dp),
         ) {
           Box(contentAlignment = Alignment.Center) {
-            Text("English", style = MaterialTheme.typography.labelMedium, color = muted)
+            Text("English", style = MaterialTheme.typography.labelSmall, color = muted)
           }
         }
+        PreviewKeyCap(".", modKey, border, modText, Modifier.weight(0.8f))
         Surface(
-          shape = RoundedCornerShape(17.dp),
+          shape = RoundedCornerShape(15.dp),
           color = accent,
-          modifier = Modifier.weight(1.4f).height(34.dp),
+          modifier = Modifier.weight(1.5f).height(30.dp),
         ) {
           Box(contentAlignment = Alignment.Center) {
-            Text("Go", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = onAccent)
+            Text("Go", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = onAccent)
           }
         }
       }
+    }
+  }
+}
+
+@Composable
+private fun PreviewKeyCap(
+  label: String,
+  bgColor: Color,
+  borderColor: Color,
+  fgColor: Color,
+  modifier: Modifier = Modifier,
+) {
+  Surface(
+    shape = RoundedCornerShape(7.dp),
+    color = bgColor,
+    border = BorderStroke(0.5.dp, borderColor),
+    modifier = modifier.height(30.dp),
+  ) {
+    Box(contentAlignment = Alignment.Center) {
+      Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = fgColor, maxLines = 1)
     }
   }
 }
@@ -2010,40 +2528,45 @@ private fun KeyboardThemeSwatchCard(
   val colors = MaterialTheme.colorScheme
   Surface(
     onClick = onClick,
-    shape = RoundedCornerShape(16.dp),
-    color = if (selected) colors.primaryContainer.copy(alpha = 0.65f) else colors.surfaceContainerLow,
+    shape = RoundedCornerShape(20.dp),
+    color = if (selected) colors.primaryContainer.copy(alpha = 0.65f) else colors.surfaceContainer,
     border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) colors.primary else colors.outlineVariant.copy(alpha = 0.5f)),
-    modifier = modifier.height(58.dp),
+    modifier = modifier,
   ) {
-    Row(
-      Modifier.fillMaxSize().padding(horizontal = 12.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
+    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
       Surface(
-        shape = CircleShape,
+        shape = RoundedCornerShape(12.dp),
         color = Color(palette.bg),
-        border = BorderStroke(1.dp, colors.outlineVariant),
-        modifier = Modifier.size(28.dp),
+        border = BorderStroke(0.8.dp, Color(palette.keyBorder)),
+        modifier = Modifier.fillMaxWidth().height(38.dp),
       ) {
-        Box(contentAlignment = Alignment.Center) {
-          Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(Color(palette.key)))
-            Box(Modifier.size(8.dp).clip(CircleShape).background(Color(palette.accent)))
-          }
+        Row(
+          Modifier.fillMaxSize().padding(horizontal = 8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+          Box(Modifier.weight(1f).height(18.dp).clip(RoundedCornerShape(5.dp)).background(Color(palette.key)))
+          Box(Modifier.weight(1f).height(18.dp).clip(RoundedCornerShape(5.dp)).background(Color(palette.modKey)))
+          Box(Modifier.weight(1.3f).height(18.dp).clip(RoundedCornerShape(9.dp)).background(Color(palette.accent)))
         }
       }
-      Text(
-        text = name,
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-        color = if (selected) colors.onPrimaryContainer else colors.onSurface,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.weight(1f),
-      )
-      if (selected) {
-        Icon(Icons.Filled.CheckCircle, null, tint = colors.primary, modifier = Modifier.size(18.dp))
+      Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Text(
+          text = name,
+          style = MaterialTheme.typography.labelLarge,
+          fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+          color = if (selected) colors.onPrimaryContainer else colors.onSurface,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f),
+        )
+        if (selected) {
+          Icon(Icons.Filled.CheckCircle, null, tint = colors.primary, modifier = Modifier.size(18.dp))
+        }
       }
     }
   }
@@ -2066,12 +2589,19 @@ private fun StepRow(title: String, desc: String, done: Boolean, doneText: String
 }
 
 @Composable
-private fun ToggleRow(title: String, desc: String, checked: Boolean, tag: String, onChange: (Boolean) -> Unit) {
+private fun ToggleRow(icon: ImageVector, title: String, desc: String, checked: Boolean, tag: String, onChange: (Boolean) -> Unit) {
   val colors = MaterialTheme.colorScheme
   Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-    Column(Modifier.weight(1f).padding(end = 12.dp)) {
-      Text(title, style = MaterialTheme.typography.bodyLarge)
-      Text(desc, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+    Row(Modifier.weight(1f).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      Surface(shape = RoundedCornerShape(12.dp), color = colors.secondaryContainer.copy(alpha = 0.65f), modifier = Modifier.size(38.dp)) {
+        Box(contentAlignment = Alignment.Center) {
+          Icon(icon, null, tint = colors.onSecondaryContainer, modifier = Modifier.size(19.dp))
+        }
+      }
+      Column {
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+        Text(desc, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+      }
     }
     Switch(checked = checked, onCheckedChange = onChange, modifier = Modifier.testTag(tag))
   }

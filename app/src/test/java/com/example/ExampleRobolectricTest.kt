@@ -2,6 +2,12 @@ package com.example
 
 import android.content.Context
 import android.view.View
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -9,6 +15,7 @@ import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -17,6 +24,9 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ExampleRobolectricTest {
+
+  @get:Rule
+  val composeRule = createComposeRule()
 
   @Test
   fun `read string from context`() {
@@ -82,5 +92,19 @@ class ExampleRobolectricTest {
     val player = KeySoundPlayer(context)
     player.play(KeySoundPlayer.ROLE_KEY, KeySoundPlayer.STYLE_MECHANICAL, preview = true)
     player.release()
+  }
+
+  @Test
+  fun `studio navigation tabs switch between studio themes and controls`() {
+    composeRule.setContent {
+      MaterialTheme { CompanionSetupScreen() }
+    }
+    composeRule.onNodeWithTag("enable_keyboard_button").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("typing_playground_input").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("nav_tab_themes").performClick()
+    composeRule.onNodeWithTag("theme_option_${KeyboardThemes.THEME_AMOLED}").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("nav_tab_controls").performClick()
+    composeRule.onNodeWithTag("sound_switch").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("haptic_switch").performScrollTo().assertIsDisplayed()
   }
 }
