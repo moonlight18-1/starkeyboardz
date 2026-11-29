@@ -10,5 +10,8 @@ class ExampleUnitTest {
     assertEquals(true, defaults.hapticEnabled)
     assertEquals(true, defaults.autoCapEnabled)
     assertEquals(true, defaults.doubleSpacePeriod)
+    assertEquals(true, defaults.soundEnabled)
+    assertEquals(0, defaults.soundStyle)
+    assertEquals(false, defaults.fullScreenApp)
   }
 }

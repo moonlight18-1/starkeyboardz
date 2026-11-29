@@ -4,6 +4,8 @@
     <string name="subtype_en">English (QWERTY)</string>
 
     <string name="hero_subtitle">Material You Keyboard · Emoji &amp; Clipboard</string>
+    <string name="version_badge">v1.1</string>
+    <string name="fullscreen_toggle_cd">Toggle full-screen mode</string>
     <string name="status_ready">Active</string>
     <string name="status_enabled_not_selected">Enabled · Not selected</string>
     <string name="status_not_enabled">Not enabled</string>
@@ -20,6 +22,15 @@
     <string name="step_2_done">Selected as default keyboard</string>
 
     <string name="prefs_section_title">Keyboard Preferences</string>
+    <string name="pref_fullscreen_title">Full-screen app mode</string>
+    <string name="pref_fullscreen_desc">Hide system bars for an immersive edge-to-edge view</string>
+    <string name="pref_sound_title">Keypress sound</string>
+    <string name="pref_sound_desc">Play crisp audio feedback when tapping keys</string>
+    <string name="sound_style_label">Sound profile (tap to preview)</string>
+    <string name="sound_system">System</string>
+    <string name="sound_mechanical">Mechanical</string>
+    <string name="sound_pop">Soft Pop</string>
+    <string name="sound_typewriter">Typewriter</string>
     <string name="pref_haptic_title">Haptic feedback on keypress</string>
     <string name="pref_haptic_desc">Subtle vibration when tapping keys</string>
     <string name="pref_autocap_title">Auto-capitalization</string>

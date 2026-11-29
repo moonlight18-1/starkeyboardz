@@ -14,9 +14,14 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.inputmethodservice.InputMethodService
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioTrack
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -28,6 +33,7 @@ import android.text.TextUtils
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
@@ -57,16 +63,20 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.SpaceBar
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -81,6 +91,8 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -92,17 +104,24 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
 
 // ============================================================================
 // 1. PREFERENCES, CLIPBOARD STORE & IME STATUS
@@ -112,6 +131,9 @@ data class KeyboardSettings(
   val hapticEnabled: Boolean = true,
   val autoCapEnabled: Boolean = true,
   val doubleSpacePeriod: Boolean = true,
+  val soundEnabled: Boolean = true,
+  val soundStyle: Int = 0,
+  val fullScreenApp: Boolean = false,
 )
 
 object KeyboardPrefs {
@@ -126,6 +148,9 @@ object KeyboardPrefs {
       hapticEnabled = it.getBoolean("haptic", true),
       autoCapEnabled = it.getBoolean("autocap", true),
       doubleSpacePeriod = it.getBoolean("doublespace", true),
+      soundEnabled = it.getBoolean("sound_enabled", true),
+      soundStyle = it.getInt("sound_style", 0).coerceIn(0, 3),
+      fullScreenApp = it.getBoolean("fullscreen_app", false),
     )
   }
 
@@ -134,6 +159,9 @@ object KeyboardPrefs {
       .putBoolean("haptic", s.hapticEnabled)
       .putBoolean("autocap", s.autoCapEnabled)
       .putBoolean("doublespace", s.doubleSpacePeriod)
+      .putBoolean("sound_enabled", s.soundEnabled)
+      .putInt("sound_style", s.soundStyle.coerceIn(0, 3))
+      .putBoolean("fullscreen_app", s.fullScreenApp)
       .apply()
   }
 
@@ -145,6 +173,145 @@ object KeyboardPrefs {
 
   fun saveClips(ctx: Context, clips: List<String>) {
     prefs(ctx).edit().putString(CLIP_KEY, clips.take(16).joinToString(SEP)).apply()
+  }
+}
+
+class KeySoundPlayer(context: Context) {
+  companion object {
+    const val STYLE_SYSTEM = 0
+    const val STYLE_MECHANICAL = 1
+    const val STYLE_POP = 2
+    const val STYLE_TYPEWRITER = 3
+
+    const val ROLE_KEY = 0
+    const val ROLE_SPACE = 1
+    const val ROLE_DELETE = 2
+    const val ROLE_ENTER = 3
+    private const val SAMPLE_RATE = 22050
+    private const val SAMPLE_COUNT = 441 // 20 ms
+  }
+
+  private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+  private val audioThread = HandlerThread("StarKeySound").apply { start() }
+  private val audioHandler = Handler(audioThread.looper)
+  private var loadedStyle = -1
+  private val roleTracks = arrayOfNulls<Array<AudioTrack?>>(4)
+  private val slotCursor = IntArray(4)
+
+  fun play(role: Int, style: Int, preview: Boolean = false) {
+    val safeStyle = style.coerceIn(0, 3)
+    val safeRole = role.coerceIn(0, 3)
+    if (!preview && audioManager?.ringerMode == AudioManager.RINGER_MODE_SILENT) return
+    if (safeStyle == STYLE_SYSTEM) {
+      val fx = when (safeRole) {
+        ROLE_SPACE -> AudioManager.FX_KEYPRESS_SPACEBAR
+        ROLE_DELETE -> AudioManager.FX_KEYPRESS_DELETE
+        ROLE_ENTER -> AudioManager.FX_KEYPRESS_RETURN
+        else -> AudioManager.FX_KEYPRESS_STANDARD
+      }
+      runCatching { audioManager?.playSoundEffect(fx, if (preview) 0.7f else -1f) }
+      return
+    }
+    audioHandler.post { playSynthesized(safeStyle, safeRole) }
+  }
+
+  private fun playSynthesized(style: Int, role: Int) {
+    runCatching {
+      if (loadedStyle != style) {
+        releaseTracks()
+        loadedStyle = style
+        for (r in 0..3) {
+          val pcm = buildPcm(style, r)
+          val slots = if (r == ROLE_KEY) 3 else 1
+          roleTracks[r] = Array(slots) { createStaticTrack(pcm) }
+          slotCursor[r] = 0
+        }
+      }
+      val pool = roleTracks[role] ?: return
+      val idx = slotCursor[role] % pool.size
+      slotCursor[role] = (idx + 1) % pool.size
+      val track = pool[idx] ?: return
+      if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
+        track.stop()
+      }
+      track.reloadStaticData()
+      track.play()
+    }
+  }
+
+  private fun createStaticTrack(pcm: ShortArray): AudioTrack {
+    val attrs = AudioAttributes.Builder()
+      .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+      .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+      .build()
+    val format = AudioFormat.Builder()
+      .setSampleRate(SAMPLE_RATE)
+      .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+      .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+      .build()
+    return AudioTrack.Builder()
+      .setAudioAttributes(attrs)
+      .setAudioFormat(format)
+      .setBufferSizeInBytes(pcm.size * 2)
+      .setTransferMode(AudioTrack.MODE_STATIC)
+      .build()
+      .apply { write(pcm, 0, pcm.size) }
+  }
+
+  private fun buildPcm(style: Int, role: Int): ShortArray {
+    val out = ShortArray(SAMPLE_COUNT)
+    var phase = 0.0
+    var phase2 = 0.0
+    var seed = 1337 + style * 31 + role * 17
+    for (i in 0 until SAMPLE_COUNT) {
+      val t = i.toDouble() / SAMPLE_RATE
+      seed = (seed * 1103515245 + 12345) and 0x7fffffff
+      val noise = (seed / 1073741824.0) - 1.0
+      val sample = when (style) {
+        STYLE_MECHANICAL -> {
+          val clickFreq = when (role) { ROLE_SPACE -> 1150.0; ROLE_DELETE -> 2150.0; ROLE_ENTER -> 1500.0; else -> 1780.0 }
+          val bodyFreq = when (role) { ROLE_SPACE -> 180.0; ROLE_DELETE -> 320.0; ROLE_ENTER -> 210.0; else -> 255.0 }
+          phase += 2.0 * PI * clickFreq / SAMPLE_RATE
+          phase2 += 2.0 * PI * bodyFreq / SAMPLE_RATE
+          val env1 = exp(-t * 420.0)
+          val env2 = exp(-t * 170.0)
+          (sin(phase) * env1 * 0.55 + sin(phase2) * env2 * 0.45 + noise * exp(-t * 650.0) * 0.35) * 0.48
+        }
+        STYLE_POP -> {
+          val fStart = when (role) { ROLE_SPACE -> 440.0; ROLE_DELETE -> 760.0; ROLE_ENTER -> 540.0; else -> 640.0 }
+          val fEnd = fStart * 0.52
+          val freq = fStart + (fEnd - fStart) * (i.toDouble() / SAMPLE_COUNT)
+          phase += 2.0 * PI * freq / SAMPLE_RATE
+          val env = sin(PI * (i.toDouble() / SAMPLE_COUNT)) * exp(-t * 110.0)
+          sin(phase) * env * 0.52
+        }
+        else -> {
+          val f1 = when (role) { ROLE_SPACE -> 980.0; ROLE_DELETE -> 2400.0; ROLE_ENTER -> 1320.0; else -> 2050.0 }
+          val f2 = f1 * 1.48
+          phase += 2.0 * PI * f1 / SAMPLE_RATE
+          phase2 += 2.0 * PI * f2 / SAMPLE_RATE
+          val env = exp(-t * 280.0)
+          (sin(phase) * 0.45 + sin(phase2) * 0.25 + noise * exp(-t * 500.0) * 0.42) * env * 0.5
+        }
+      }
+      out[i] = (sample.coerceIn(-1.0, 1.0) * Short.MAX_VALUE).toInt().toShort()
+    }
+    return out
+  }
+
+  private fun releaseTracks() {
+    for (r in roleTracks.indices) {
+      roleTracks[r]?.forEach { t -> runCatching { t?.release() } }
+      roleTracks[r] = null
+    }
+    loadedStyle = -1
+  }
+
+  fun release() {
+    audioHandler.post {
+      releaseTracks()
+      audioThread.quitSafely()
+    }
   }
 }
 
@@ -175,7 +342,11 @@ class StarKeyboardService : InputMethodService() {
 
   private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
     settings = KeyboardPrefs.read(this)
-    if (::keyboardView.isInitialized) keyboardView.hapticEnabled = settings.hapticEnabled
+    if (::keyboardView.isInitialized) {
+      keyboardView.hapticEnabled = settings.hapticEnabled
+      keyboardView.soundEnabled = settings.soundEnabled
+      keyboardView.soundStyle = settings.soundStyle
+    }
   }
 
   private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
@@ -199,6 +370,8 @@ class StarKeyboardService : InputMethodService() {
   override fun onCreateInputView(): View {
     keyboardView = KeyboardCanvasView(this).apply {
       hapticEnabled = settings.hapticEnabled
+      soundEnabled = settings.soundEnabled
+      soundStyle = settings.soundStyle
       setClips(clips)
       setFieldState(0, isSensitive, actionLabelFor(imeAction), canSwitchIme())
       onKeyAction = { action -> handleKeyboardAction(action) }
@@ -234,6 +407,8 @@ class StarKeyboardService : InputMethodService() {
     captureClipboard()
     if (::keyboardView.isInitialized) {
       keyboardView.hapticEnabled = settings.hapticEnabled
+      keyboardView.soundEnabled = settings.soundEnabled
+      keyboardView.soundStyle = settings.soundStyle
       keyboardView.setClips(clips)
       keyboardView.setFieldState(keyboardView.layer, isSensitive, actionLabelFor(imeAction), canSwitchIme())
       refreshAutoCaps(editorInfo)
@@ -243,6 +418,7 @@ class StarKeyboardService : InputMethodService() {
   override fun onDestroy() {
     clipboardManager.removePrimaryClipChangedListener(clipListener)
     KeyboardPrefs.prefs(this).unregisterOnSharedPreferenceChangeListener(prefListener)
+    if (::keyboardView.isInitialized) keyboardView.releaseAudio()
     super.onDestroy()
   }
 
@@ -400,6 +576,8 @@ class KeyboardCanvasView(context: Context) : View(context) {
   private data class ClipCard(val cardRect: RectF, val deleteRect: RectF, val index: Int, val text: String)
 
   var hapticEnabled = true
+  var soundEnabled = true
+  var soundStyle = 0
   var onKeyAction: ((Action) -> Unit)? = null
   var layer = 0; private set
   var shiftMode = 0; private set
@@ -422,6 +600,7 @@ class KeyboardCanvasView(context: Context) : View(context) {
 
   private val dp = resources.displayMetrics.density
   private val handler = Handler(Looper.getMainLooper())
+  private var soundPlayer: KeySoundPlayer? = null
   private val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
     (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
   } else {
@@ -778,8 +957,7 @@ class KeyboardCanvasView(context: Context) : View(context) {
           Kind.TOGGLE_EMOJI -> drawEmojiIcon(canvas, k.rect.centerX(), k.rect.centerY(), 8.5f * dp, ic)
           Kind.TOGGLE_CLIP -> drawClipboardIcon(canvas, k.rect.centerX(), k.rect.centerY(), 8.5f * dp, ic)
           Kind.SETTINGS -> drawGearIcon(canvas, k.rect.centerX(), k.rect.centerY(), 8.5f * dp, ic)
-          Kind.HIDE -> drawChevronDownIcon(canvas, k.rect.centerX(), k.rect.centerY(), 7f * dp, ic)
-          else -> Unit
+          else -> drawChevronDownIcon(canvas, k.rect.centerX(), k.rect.centerY(), 7f * dp, ic)
         }
         continue
       }
@@ -1006,6 +1184,7 @@ class KeyboardCanvasView(context: Context) : View(context) {
 
         if (activeKey != null) {
           vibrateTap()
+          playTapSound(activeKey?.kind)
           if (activeKey?.kind == Kind.BACKSPACE) {
             onKeyAction?.invoke(Action.Backspace)
             handler.postDelayed(repeatBackspace, 360L)
@@ -1014,6 +1193,7 @@ class KeyboardCanvasView(context: Context) : View(context) {
           }
         } else if (activeClipIdx >= 0) {
           vibrateTap()
+          playTapSound(null)
         }
         invalidate()
         return true
@@ -1092,6 +1272,23 @@ class KeyboardCanvasView(context: Context) : View(context) {
     }
   }
 
+  private fun playTapSound(kind: Kind?) {
+    if (!soundEnabled) return
+    val player = soundPlayer ?: KeySoundPlayer(context.applicationContext).also { soundPlayer = it }
+    val role = when (kind) {
+      Kind.SPACE -> KeySoundPlayer.ROLE_SPACE
+      Kind.BACKSPACE -> KeySoundPlayer.ROLE_DELETE
+      Kind.ENTER -> KeySoundPlayer.ROLE_ENTER
+      else -> KeySoundPlayer.ROLE_KEY
+    }
+    player.play(role, soundStyle)
+  }
+
+  fun releaseAudio() {
+    soundPlayer?.release()
+    soundPlayer = null
+  }
+
   private fun vibrateTap() {
     if (!hapticEnabled || vibrator?.hasVibrator() != true) return
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) vibrator.vibrate(VibrationEffect.createOneShot(10L, VibrationEffect.DEFAULT_AMPLITUDE))
@@ -1107,6 +1304,11 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+      window.attributes = window.attributes.apply {
+        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+      }
+    }
     setContent {
       val ctx = LocalContext.current
       val dark = isSystemInDarkTheme()
@@ -1124,10 +1326,27 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun CompanionSetupScreen() {
   val ctx = LocalContext.current
+  val view = LocalView.current
   val colors = MaterialTheme.colorScheme
   var status by remember { mutableStateOf(queryImeStatus(ctx)) }
   var settings by remember { mutableStateOf(KeyboardPrefs.read(ctx)) }
   var testText by remember { mutableStateOf("") }
+  val soundPreviewer = remember { KeySoundPlayer(ctx.applicationContext) }
+
+  DisposableEffect(Unit) {
+    onDispose { soundPreviewer.release() }
+  }
+
+  LaunchedEffect(settings.fullScreenApp) {
+    val win = (ctx as? ComponentActivity)?.window ?: return@LaunchedEffect
+    val controller = WindowCompat.getInsetsController(win, view)
+    controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    if (settings.fullScreenApp) {
+      controller.hide(WindowInsetsCompat.Type.systemBars())
+    } else {
+      controller.show(WindowInsetsCompat.Type.systemBars())
+    }
+  }
 
   LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
     status = queryImeStatus(ctx)
@@ -1153,7 +1372,12 @@ fun CompanionSetupScreen() {
               modifier = Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)),
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-              Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = colors.onPrimaryContainer)
+              Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = colors.onPrimaryContainer)
+                Surface(shape = RoundedCornerShape(50), color = colors.primary) {
+                  Text(stringResource(R.string.version_badge), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = colors.onPrimary, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+                }
+              }
               Text(stringResource(R.string.hero_subtitle), style = MaterialTheme.typography.bodyMedium, color = colors.onPrimaryContainer.copy(alpha = 0.8f))
               val ready = status.isEnabled && status.isSelected
               Surface(shape = RoundedCornerShape(50), color = if (ready) colors.tertiaryContainer else colors.secondaryContainer) {
@@ -1166,6 +1390,19 @@ fun CompanionSetupScreen() {
                 }
               }
             }
+            IconButton(
+              onClick = {
+                settings = settings.copy(fullScreenApp = !settings.fullScreenApp)
+                KeyboardPrefs.update(ctx, settings)
+              },
+              modifier = Modifier.testTag("hero_fullscreen_button"),
+            ) {
+              Icon(
+                imageVector = if (settings.fullScreenApp) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                contentDescription = stringResource(R.string.fullscreen_toggle_cd),
+                tint = colors.onPrimaryContainer,
+              )
+            }
           }
         }
 
@@ -1175,11 +1412,11 @@ fun CompanionSetupScreen() {
               Icon(Icons.Default.Keyboard, null, tint = colors.primary)
               Text(stringResource(R.string.setup_section_title), style = MaterialTheme.typography.titleMedium)
             }
-            StepRow(stringResource(R.string.step_1_title), stringResource(R.string.step_1_desc), status.isEnabled, stringResource(R.string.step_1_done), stringResource(R.string.step_1_button), true) {
+            StepRow(stringResource(R.string.step_1_title), stringResource(R.string.step_1_desc), status.isEnabled, stringResource(R.string.step_1_done), stringResource(R.string.step_1_button), true, "enable_keyboard_button") {
               ctx.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
             }
             HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.4f))
-            StepRow(stringResource(R.string.step_2_title), stringResource(R.string.step_2_desc), status.isSelected, stringResource(R.string.step_2_done), stringResource(R.string.step_2_button), status.isEnabled) {
+            StepRow(stringResource(R.string.step_2_title), stringResource(R.string.step_2_desc), status.isSelected, stringResource(R.string.step_2_done), stringResource(R.string.step_2_button), status.isEnabled, "select_keyboard_button") {
               (ctx.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
             }
           }
@@ -1193,7 +1430,9 @@ fun CompanionSetupScreen() {
                 Text(stringResource(R.string.playground_title), style = MaterialTheme.typography.titleMedium)
               }
               AnimatedVisibility(testText.isNotEmpty()) {
-                IconButton(onClick = { testText = "" }) { Icon(Icons.Default.Close, stringResource(R.string.playground_clear)) }
+                IconButton(onClick = { testText = "" }, modifier = Modifier.testTag("clear_playground_button")) {
+                  Icon(Icons.Default.Close, stringResource(R.string.playground_clear))
+                }
               }
             }
             OutlinedTextField(
@@ -1202,7 +1441,7 @@ fun CompanionSetupScreen() {
               placeholder = { Text(stringResource(R.string.playground_hint)) },
               minLines = 3,
               shape = RoundedCornerShape(16.dp),
-              modifier = Modifier.fillMaxWidth(),
+              modifier = Modifier.fillMaxWidth().testTag("typing_playground_input"),
             )
           }
         }
@@ -1213,15 +1452,56 @@ fun CompanionSetupScreen() {
               Icon(Icons.Outlined.Tune, null, tint = colors.primary)
               Text(stringResource(R.string.prefs_section_title), style = MaterialTheme.typography.titleMedium)
             }
-            ToggleRow(stringResource(R.string.pref_haptic_title), stringResource(R.string.pref_haptic_desc), settings.hapticEnabled) {
+            ToggleRow(stringResource(R.string.pref_fullscreen_title), stringResource(R.string.pref_fullscreen_desc), settings.fullScreenApp, "fullscreen_switch") {
+              settings = settings.copy(fullScreenApp = it); KeyboardPrefs.update(ctx, settings)
+            }
+            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.4f))
+            ToggleRow(stringResource(R.string.pref_sound_title), stringResource(R.string.pref_sound_desc), settings.soundEnabled, "sound_switch") {
+              settings = settings.copy(soundEnabled = it); KeyboardPrefs.update(ctx, settings)
+              if (it) soundPreviewer.play(KeySoundPlayer.ROLE_KEY, settings.soundStyle, preview = true)
+            }
+            AnimatedVisibility(settings.soundEnabled) {
+              Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                  Icon(Icons.Outlined.GraphicEq, null, tint = colors.primary, modifier = Modifier.size(16.dp))
+                  Text(stringResource(R.string.sound_style_label), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+                }
+                val soundOptions = listOf(
+                  KeySoundPlayer.STYLE_SYSTEM to stringResource(R.string.sound_system),
+                  KeySoundPlayer.STYLE_MECHANICAL to stringResource(R.string.sound_mechanical),
+                  KeySoundPlayer.STYLE_POP to stringResource(R.string.sound_pop),
+                  KeySoundPlayer.STYLE_TYPEWRITER to stringResource(R.string.sound_typewriter),
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                  for (rowItems in soundOptions.chunked(2)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                      for ((id, label) in rowItems) {
+                        FilterChip(
+                          selected = settings.soundStyle == id,
+                          onClick = {
+                            settings = settings.copy(soundStyle = id)
+                            KeyboardPrefs.update(ctx, settings)
+                            soundPreviewer.play(KeySoundPlayer.ROLE_KEY, id, preview = true)
+                          },
+                          label = { Text(label) },
+                          modifier = Modifier.weight(1f).testTag("sound_style_chip_$id"),
+                        )
+                      }
+                    }
+                  }
+                }
+              }
+            }
+            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.4f))
+            ToggleRow(stringResource(R.string.pref_haptic_title), stringResource(R.string.pref_haptic_desc), settings.hapticEnabled, "haptic_switch") {
               settings = settings.copy(hapticEnabled = it); KeyboardPrefs.update(ctx, settings)
             }
             HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.4f))
-            ToggleRow(stringResource(R.string.pref_autocap_title), stringResource(R.string.pref_autocap_desc), settings.autoCapEnabled) {
+            ToggleRow(stringResource(R.string.pref_autocap_title), stringResource(R.string.pref_autocap_desc), settings.autoCapEnabled, "autocap_switch") {
               settings = settings.copy(autoCapEnabled = it); KeyboardPrefs.update(ctx, settings)
             }
             HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.4f))
-            ToggleRow(stringResource(R.string.pref_doublespace_title), stringResource(R.string.pref_doublespace_desc), settings.doubleSpacePeriod) {
+            ToggleRow(stringResource(R.string.pref_doublespace_title), stringResource(R.string.pref_doublespace_desc), settings.doubleSpacePeriod, "doublespace_switch") {
               settings = settings.copy(doubleSpacePeriod = it); KeyboardPrefs.update(ctx, settings)
             }
           }
@@ -1233,7 +1513,7 @@ fun CompanionSetupScreen() {
 }
 
 @Composable
-private fun StepRow(title: String, desc: String, done: Boolean, doneText: String, btnText: String, enabled: Boolean, onClick: () -> Unit) {
+private fun StepRow(title: String, desc: String, done: Boolean, doneText: String, btnText: String, enabled: Boolean, tag: String, onClick: () -> Unit) {
   val colors = MaterialTheme.colorScheme
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1243,19 +1523,19 @@ private fun StepRow(title: String, desc: String, done: Boolean, doneText: String
         Text(if (done) doneText else desc, style = MaterialTheme.typography.bodyMedium, color = if (done) colors.tertiary else colors.onSurfaceVariant)
       }
     }
-    if (!done) Button(onClick = onClick, enabled = enabled, contentPadding = PaddingValues(12.dp), modifier = Modifier.fillMaxWidth()) { Text(btnText) }
-    else FilledTonalButton(onClick = onClick, contentPadding = PaddingValues(10.dp), modifier = Modifier.fillMaxWidth()) { Text(btnText) }
+    if (!done) Button(onClick = onClick, enabled = enabled, contentPadding = PaddingValues(12.dp), modifier = Modifier.fillMaxWidth().testTag(tag)) { Text(btnText) }
+    else FilledTonalButton(onClick = onClick, contentPadding = PaddingValues(10.dp), modifier = Modifier.fillMaxWidth().testTag(tag)) { Text(btnText) }
   }
 }
 
 @Composable
-private fun ToggleRow(title: String, desc: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun ToggleRow(title: String, desc: String, checked: Boolean, tag: String, onChange: (Boolean) -> Unit) {
   val colors = MaterialTheme.colorScheme
   Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
     Column(Modifier.weight(1f).padding(end = 12.dp)) {
       Text(title, style = MaterialTheme.typography.bodyLarge)
       Text(desc, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
     }
-    Switch(checked = checked, onCheckedChange = onChange)
+    Switch(checked = checked, onCheckedChange = onChange, modifier = Modifier.testTag(tag))
   }
 }
