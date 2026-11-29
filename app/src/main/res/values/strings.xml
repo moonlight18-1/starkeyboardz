@@ -1,0 +1,36 @@
+<resources>
+    <string name="app_name">Star Keyboard</string>
+    <string name="ime_service_name">Star Keyboard</string>
+    <string name="subtype_en">English (QWERTY)</string>
+
+    <string name="hero_subtitle">Material You Keyboard · Emoji &amp; Clipboard</string>
+    <string name="status_ready">Active</string>
+    <string name="status_enabled_not_selected">Enabled · Not selected</string>
+    <string name="status_not_enabled">Not enabled</string>
+
+    <string name="setup_section_title">Enable Keyboard (2 Steps)</string>
+    <string name="step_1_title">1. Enable Star Keyboard in Settings</string>
+    <string name="step_1_desc">Allow Android to show Star Keyboard in your available keyboards list.</string>
+    <string name="step_1_button">Open Keyboard Settings</string>
+    <string name="step_1_done">Enabled in system settings</string>
+
+    <string name="step_2_title">2. Select Star Keyboard as Default</string>
+    <string name="step_2_desc">Switch your phone\'s active input method to Star Keyboard.</string>
+    <string name="step_2_button">Choose Keyboard</string>
+    <string name="step_2_done">Selected as default keyboard</string>
+
+    <string name="prefs_section_title">Keyboard Preferences</string>
+    <string name="pref_haptic_title">Haptic feedback on keypress</string>
+    <string name="pref_haptic_desc">Subtle vibration when tapping keys</string>
+    <string name="pref_autocap_title">Auto-capitalization</string>
+    <string name="pref_autocap_desc">Capitalize the first word of each sentence</string>
+    <string name="pref_doublespace_title">Double-space period</string>
+    <string name="pref_doublespace_desc">Double-tap Space to insert “. ”</string>
+
+    <string name="playground_title">Live Typing Test</string>
+    <string name="playground_hint">Tap here to test Star Keyboard in English…</string>
+    <string name="playground_clear">Clear text</string>
+
+    <string name="github_tip_title">Ready for GitHub APK Build</string>
+    <string name="github_tip_desc">All Kotlin code lives in MainActivity.kt. Push this project to GitHub and download the built .apk from the Actions tab.</string>
+</resources>

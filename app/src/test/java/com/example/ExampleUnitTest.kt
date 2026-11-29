@@ -1,0 +1,14 @@
+package com.example
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class ExampleUnitTest {
+  @Test
+  fun keyboard_settings_defaults_are_enabled() {
+    val defaults = KeyboardSettings()
+    assertEquals(true, defaults.hapticEnabled)
+    assertEquals(true, defaults.autoCapEnabled)
+    assertEquals(true, defaults.doubleSpacePeriod)
+  }
+}

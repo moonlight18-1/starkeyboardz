@@ -1,0 +1,6 @@
+{
+  "name": "Star Keyboard",
+  "description": "Material You English QWERTY system keyboard with a fixed top number row.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
