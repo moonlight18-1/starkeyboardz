@@ -1944,21 +1944,28 @@ private fun StudioTopBar(status: ImeStatus, onStatusClick: () -> Unit) {
   Row(
     Modifier.fillMaxWidth().padding(vertical = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.SpaceBetween,
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(
+      Modifier.weight(1f),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
       Image(
         painter = painterResource(R.drawable.vibekey_icon_1795950439848),
         contentDescription = "Star Keyboard icon",
         contentScale = ContentScale.Crop,
         modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)),
       )
-      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
           Text(
             stringResource(R.string.app_name),
             style = MaterialTheme.typography.titleLarge,
             color = colors.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
           )
           Surface(shape = RoundedCornerShape(50), color = colors.primaryContainer) {
             Text(
@@ -1966,7 +1973,9 @@ private fun StudioTopBar(status: ImeStatus, onStatusClick: () -> Unit) {
               style = MaterialTheme.typography.labelSmall,
               fontWeight = FontWeight.Bold,
               color = colors.onPrimaryContainer,
-              modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+              softWrap = false,
+              maxLines = 1,
+              modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
             )
           }
         }
@@ -1987,15 +1996,15 @@ private fun StudioTopBar(status: ImeStatus, onStatusClick: () -> Unit) {
       border = BorderStroke(1.dp, if (ready) colors.tertiary.copy(alpha = 0.35f) else colors.outlineVariant),
     ) {
       Row(
-        Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+        Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
       ) {
         Icon(
           if (ready) Icons.Filled.CheckCircle else Icons.Outlined.AutoAwesome,
           contentDescription = null,
           tint = if (ready) colors.onTertiaryContainer else colors.onSecondaryContainer,
-          modifier = Modifier.size(15.dp),
+          modifier = Modifier.size(14.dp),
         )
         Text(
           stringResource(
@@ -2006,6 +2015,8 @@ private fun StudioTopBar(status: ImeStatus, onStatusClick: () -> Unit) {
           style = MaterialTheme.typography.labelMedium,
           fontWeight = FontWeight.SemiBold,
           color = if (ready) colors.onTertiaryContainer else colors.onSecondaryContainer,
+          softWrap = false,
+          maxLines = 1,
         )
       }
     }
@@ -2035,16 +2046,27 @@ private fun StudioHomeTab(
         border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.25f)),
       ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-          Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
               Icon(Icons.Filled.Keyboard, null, tint = colors.primary)
-              Text(stringResource(R.string.setup_section_title), style = MaterialTheme.typography.titleMedium)
+              Text(
+                stringResource(R.string.setup_section_title),
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
             }
-            Text(
-              stringResource(R.string.setup_progress_label, stepsDone),
-              style = MaterialTheme.typography.labelSmall,
-              color = colors.primary,
-            )
+            Surface(shape = RoundedCornerShape(50), color = colors.primaryContainer) {
+              Text(
+                stringResource(R.string.setup_progress_label, stepsDone),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = colors.onPrimaryContainer,
+                softWrap = false,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+              )
+            }
           }
           LinearProgressIndicator(
             progress = { stepsDone / 2f },
@@ -2315,11 +2337,14 @@ private fun ControlsStudioTab(
                       modifier = Modifier.weight(1f).testTag("sound_style_chip_$id"),
                     ) {
                       Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                           Text(
                             stringResource(titleRes),
                             style = MaterialTheme.typography.labelLarge,
                             color = if (selected) colors.onPrimaryContainer else colors.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                           )
                           if (selected) Icon(Icons.Filled.CheckCircle, null, tint = colors.primary, modifier = Modifier.size(16.dp))
                         }

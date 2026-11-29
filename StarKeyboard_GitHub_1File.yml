@@ -201,7 +201,7 @@ jobs:
               <string name="hero_subtitle">Material You Keyboard · Emoji &amp; Clipboard</string>
               <string name="version_badge">v1.1</string>
               <string name="status_ready">Active</string>
-              <string name="status_enabled_not_selected">Enabled · Not selected</string>
+              <string name="status_enabled_not_selected">Not selected</string>
               <string name="status_not_enabled">Not enabled</string>
               <string name="setup_section_title">Enable Keyboard (2 Steps)</string>
               <string name="step_1_title">1. Enable Star Keyboard in Settings</string>
@@ -245,7 +245,7 @@ jobs:
               <string name="nav_studio">Studio</string>
               <string name="nav_themes">Themes</string>
               <string name="nav_controls">Controls</string>
-              <string name="setup_progress_label">%1$d of 2 steps complete</string>
+              <string name="setup_progress_label">%1$d/2</string>
               <string name="setup_all_set_title">Star Keyboard is active</string>
               <string name="setup_all_set_desc">Ready across all your apps in English</string>
               <string name="switch_keyboard_btn">Switch</string>
@@ -1265,23 +1265,23 @@ jobs:
           @Composable
           private fun StudioTopBar(status: ImeStatus, onStatusClick: () -> Unit) {
             val colors = MaterialTheme.colorScheme; val ready = status.isEnabled && status.isSelected
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-              Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+              Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Surface(shape = RoundedCornerShape(14.dp), color = colors.primary, modifier = Modifier.size(44.dp)) {
                   Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Keyboard, "Star Keyboard", tint = colors.onPrimary, modifier = Modifier.size(24.dp)) }
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, color = colors.onBackground)
-                    Surface(shape = RoundedCornerShape(50), color = colors.primaryContainer) { Text(stringResource(R.string.version_badge), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = colors.onPrimaryContainer, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)) }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, color = colors.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Surface(shape = RoundedCornerShape(50), color = colors.primaryContainer) { Text(stringResource(R.string.version_badge), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = colors.onPrimaryContainer, softWrap = false, maxLines = 1, modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)) }
                   }
                   Text(stringResource(R.string.hero_subtitle), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
               }
               Surface(onClick = onStatusClick, shape = RoundedCornerShape(50), color = if (ready) colors.tertiaryContainer else colors.secondaryContainer, border = BorderStroke(1.dp, if (ready) colors.tertiary.copy(alpha = 0.35f) else colors.outlineVariant)) {
-                Row(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                  Icon(if (ready) Icons.Filled.CheckCircle else Icons.Outlined.AutoAwesome, null, tint = if (ready) colors.onTertiaryContainer else colors.onSecondaryContainer, modifier = Modifier.size(15.dp))
-                  Text(stringResource(if (ready) R.string.status_ready else if (status.isEnabled) R.string.status_enabled_not_selected else R.string.status_not_enabled), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = if (ready) colors.onTertiaryContainer else colors.onSecondaryContainer)
+                Row(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                  Icon(if (ready) Icons.Filled.CheckCircle else Icons.Outlined.AutoAwesome, null, tint = if (ready) colors.onTertiaryContainer else colors.onSecondaryContainer, modifier = Modifier.size(14.dp))
+                  Text(stringResource(if (ready) R.string.status_ready else if (status.isEnabled) R.string.status_enabled_not_selected else R.string.status_not_enabled), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = if (ready) colors.onTertiaryContainer else colors.onSecondaryContainer, softWrap = false, maxLines = 1)
                 }
               }
             }
@@ -1294,9 +1294,12 @@ jobs:
               if (!ready) {
                 Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(colors.surfaceContainerHigh), border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.25f))) {
                   Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Icon(Icons.Filled.Keyboard, null, tint = colors.primary); Text(stringResource(R.string.setup_section_title), style = MaterialTheme.typography.titleMedium) }
-                      Text(stringResource(R.string.setup_progress_label, stepsDone), style = MaterialTheme.typography.labelSmall, color = colors.primary)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                      Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Filled.Keyboard, null, tint = colors.primary)
+                        Text(stringResource(R.string.setup_section_title), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                      }
+                      Surface(shape = RoundedCornerShape(50), color = colors.primaryContainer) { Text(stringResource(R.string.setup_progress_label, stepsDone), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = colors.onPrimaryContainer, softWrap = false, maxLines = 1, modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)) }
                     }
                     LinearProgressIndicator(progress = { stepsDone / 2f }, modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(50)))
                     StepRow(stringResource(R.string.step_1_title), stringResource(R.string.step_1_desc), status.isEnabled, stringResource(R.string.step_1_done), stringResource(R.string.step_1_button), true, onOpenSettings)
@@ -1391,8 +1394,8 @@ jobs:
                             val sel = settings.soundStyle == id
                             Surface(onClick = { onUpdateSettings(settings.copy(soundStyle = id)); onPreviewSound(id) }, shape = RoundedCornerShape(16.dp), color = if (sel) colors.primaryContainer.copy(alpha = 0.72f) else colors.surfaceContainer, border = BorderStroke(if (sel) 2.dp else 1.dp, if (sel) colors.primary else colors.outlineVariant.copy(alpha = 0.5f)), modifier = Modifier.weight(1f)) {
                               Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                  Text(stringResource(tRes), style = MaterialTheme.typography.labelLarge, color = if (sel) colors.onPrimaryContainer else colors.onSurface)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                  Text(stringResource(tRes), style = MaterialTheme.typography.labelLarge, color = if (sel) colors.onPrimaryContainer else colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                   if (sel) Icon(Icons.Filled.CheckCircle, null, tint = colors.primary, modifier = Modifier.size(16.dp))
                                 }
                                 Text(stringResource(dRes), style = MaterialTheme.typography.bodySmall, color = if (sel) colors.onPrimaryContainer.copy(alpha = 0.8f) else colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
