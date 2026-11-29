@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -63,8 +64,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.SpaceBar
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -92,7 +91,6 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -104,12 +102,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -133,7 +131,6 @@ data class KeyboardSettings(
   val doubleSpacePeriod: Boolean = true,
   val soundEnabled: Boolean = true,
   val soundStyle: Int = 0,
-  val fullScreenApp: Boolean = false,
 )
 
 object KeyboardPrefs {
@@ -150,7 +147,6 @@ object KeyboardPrefs {
       doubleSpacePeriod = it.getBoolean("doublespace", true),
       soundEnabled = it.getBoolean("sound_enabled", true),
       soundStyle = it.getInt("sound_style", 0).coerceIn(0, 3),
-      fullScreenApp = it.getBoolean("fullscreen_app", false),
     )
   }
 
@@ -161,7 +157,6 @@ object KeyboardPrefs {
       .putBoolean("doublespace", s.doubleSpacePeriod)
       .putBoolean("sound_enabled", s.soundEnabled)
       .putInt("sound_style", s.soundStyle.coerceIn(0, 3))
-      .putBoolean("fullscreen_app", s.fullScreenApp)
       .apply()
   }
 
@@ -573,7 +568,7 @@ class KeyboardCanvasView(context: Context) : View(context) {
     val isSecondary: Boolean = false,
   )
 
-  private data class ClipCard(val cardRect: RectF, val deleteRect: RectF, val index: Int, val text: String)
+  private data class ClipCard(val cardRect: RectF, val deleteRect: RectF, val index: Int, val text: String, val preview: String)
 
   var hapticEnabled = true
   var soundEnabled = true
@@ -595,6 +590,7 @@ class KeyboardCanvasView(context: Context) : View(context) {
   private var keys = emptyList<KeyRect>()
   private var clipCards = emptyList<ClipCard>()
   private var activeKey: KeyRect? = null
+  private var activePointerId = MotionEvent.INVALID_POINTER_ID
   private var activeClipIdx = -1
   private var activeClipDelete = false
 
@@ -607,6 +603,10 @@ class KeyboardCanvasView(context: Context) : View(context) {
     @Suppress("DEPRECATION") context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
   }
 
+  private var baseCache: Bitmap? = null
+  private var baseCanvas: Canvas? = null
+  private var baseDirty = true
+
   private var downY = 0f
   private var lastY = 0f
   private var isDragging = false
@@ -616,7 +616,7 @@ class KeyboardCanvasView(context: Context) : View(context) {
     override fun run() {
       if (activeKey?.kind == Kind.BACKSPACE) {
         onKeyAction?.invoke(Action.Backspace)
-        handler.postDelayed(this, 50L)
+        handler.postDelayed(this, 45L)
       }
     }
   }
@@ -628,16 +628,27 @@ class KeyboardCanvasView(context: Context) : View(context) {
     }
   }
 
+  private val uiTypeface: Typeface = runCatching {
+    ResourcesCompat.getFont(context, R.font.be_vietnam_pro)
+  }.getOrNull() ?: Typeface.create("sans-serif-medium", Typeface.NORMAL)
+
+  private val monoTypeface: Typeface = runCatching {
+    ResourcesCompat.getFont(context, R.font.jetbrains_mono)
+  }.getOrNull() ?: Typeface.MONOSPACE
+
+  private val boldTypeface: Typeface = Typeface.create(uiTypeface, Typeface.BOLD)
+
   private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
   private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+  private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 0.8f * dp }
   private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
   private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
-  private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+  private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.DITHER_FLAG).apply { textAlign = Paint.Align.CENTER }
   private val tmpRect = RectF()
   private val iconPath = Path()
 
   private var cBg = 0; private var cKey = 0; private var cNumKey = 0; private var cModKey = 0
-  private var cKeyShadow = 0; private var cAccent = 0; private var cOnAccent = 0
+  private var cKeyShadow = 0; private var cKeyBorder = 0; private var cAccent = 0; private var cOnAccent = 0
   private var cPressed = 0; private var cOnPressed = 0; private var cText = 0
   private var cModText = 0; private var cMuted = 0; private var cPill = 0
 
@@ -675,6 +686,7 @@ class KeyboardCanvasView(context: Context) : View(context) {
   override fun onConfigurationChanged(newConfig: Configuration?) {
     super.onConfigurationChanged(newConfig)
     refreshColors()
+    baseDirty = true
     invalidate()
   }
 
@@ -694,20 +706,21 @@ class KeyboardCanvasView(context: Context) : View(context) {
       cMuted = context.getColor(if (dark) android.R.color.system_neutral2_300 else android.R.color.system_neutral2_600)
       cPill = context.getColor(if (dark) android.R.color.system_neutral1_800 else android.R.color.system_neutral1_200)
     } else {
-      cBg = if (dark) 0xFF1A1C20.toInt() else 0xFFEBEFF5.toInt()
-      cKey = if (dark) 0xFF31353C.toInt() else 0xFFFFFFFF.toInt()
-      cNumKey = if (dark) 0xFF25282E.toInt() else 0xFFF5F7FB.toInt()
+      cBg = if (dark) 0xFF181A1E.toInt() else 0xFFE9EEF4.toInt()
+      cKey = if (dark) 0xFF30343B.toInt() else 0xFFFFFFFF.toInt()
+      cNumKey = if (dark) 0xFF24272D.toInt() else 0xFFF5F7FB.toInt()
       cModKey = if (dark) 0xFF394454.toInt() else 0xFFD9E3F4.toInt()
       cAccent = if (dark) 0xFFA9C7FF.toInt() else 0xFF1D5BA6.toInt()
       cOnAccent = if (dark) 0xFF003063.toInt() else 0xFFFFFFFF.toInt()
       cPressed = if (dark) 0xFF00468C.toInt() else 0xFFD6E3FF.toInt()
       cOnPressed = if (dark) 0xFFD6E3FF.toInt() else 0xFF001B3D.toInt()
-      cText = if (dark) 0xFFE6E8EE.toInt() else 0xFF191C20.toInt()
+      cText = if (dark) 0xFFECEFF4.toInt() else 0xFF15181C.toInt()
       cModText = if (dark) 0xFFD7E3F7.toInt() else 0xFF101C2B.toInt()
       cMuted = if (dark) 0xFFB8BDC8.toInt() else 0xFF525864.toInt()
-      cPill = if (dark) 0xFF262A30.toInt() else 0xFFDDE3EC.toInt()
+      cPill = if (dark) 0xFF252930.toInt() else 0xFFDCE2EC.toInt()
     }
-    cKeyShadow = if (dark) 0x55000000 else 0x22000000
+    cKeyShadow = if (dark) 0x66000000 else 0x26000000
+    cKeyBorder = if (dark) 0x1EFFFFFF else 0x16000000
   }
 
   override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -733,7 +746,6 @@ class KeyboardCanvasView(context: Context) : View(context) {
     val rowGap = 7f * dp
     var y = 6f * dp
 
-    // 1. Sleek Top Toolbar (Emoji, Clipboard, Settings, Hide)
     val tbH = 38f * dp
     val btnW = 38f * dp
     val rightEnd = startX + usableW
@@ -793,10 +805,7 @@ class KeyboardCanvasView(context: Context) : View(context) {
         y += catH + rowGap
 
         val gridItems = emojiSets[emojiCat]
-        val cols = 7
-        val rows = 4
-        val cellH = 40f * dp
-        val cellW = (usableW - gap * (cols - 1)) / cols
+        val cols = 7; val rows = 4; val cellH = 40f * dp; val cellW = (usableW - gap * (cols - 1)) / cols
         for (r in 0 until rows) {
           for (c in 0 until cols) {
             val idx = r * cols + c
@@ -825,18 +834,20 @@ class KeyboardCanvasView(context: Context) : View(context) {
         val listTop = y
         val bottomY = bodyTop + (38f + 46f * 3 + 7f * 4) * dp
         val listHeight = bottomY - listTop - rowGap
-        val cardH = 48f * dp
-        val cardGap = 6f * dp
-        val totalContentH = clipItems.size * (cardH + cardGap)
-        maxClipScrollY = max(0f, totalContentH - listHeight)
+        val cardH = 48f * dp; val cardGap = 6f * dp
+        maxClipScrollY = max(0f, clipItems.size * (cardH + cardGap) - listHeight)
         clipScrollY = clipScrollY.coerceIn(0f, maxClipScrollY)
 
         val delW = 40f * dp
+        textPaint.typeface = uiTypeface
+        textPaint.textSize = 13.5f * dp
         clipItems.forEachIndexed { idx, text ->
           val cy = listTop + idx * (cardH + cardGap) - clipScrollY
           val cardR = RectF(startX, cy, rightEnd, cy + cardH)
           val delR = RectF(rightEnd - delW, cy, rightEnd, cy + cardH)
-          clipsOut.add(ClipCard(cardR, delR, idx, text))
+          val avail = (delR.left - cardR.left - 18f * dp).coerceAtLeast(40f * dp)
+          val preview = TextUtils.ellipsize(text.replace('\n', ' '), textPaint, avail, TextUtils.TruncateAt.END).toString()
+          clipsOut.add(ClipCard(cardR, delR, idx, text, preview))
         }
 
         val sideW = 74f * dp
@@ -848,6 +859,7 @@ class KeyboardCanvasView(context: Context) : View(context) {
 
     keys = out
     clipCards = clipsOut
+    baseDirty = true
   }
 
   private fun addUniformRow(out: MutableList<KeyRect>, chars: List<Char>, x0: Float, y: Float, w: Float, h: Float, gap: Float, isNumber: Boolean = false) {
@@ -872,21 +884,35 @@ class KeyboardCanvasView(context: Context) : View(context) {
     out.add(KeyRect(RectF(x, y, x + sideW, y + h), "", Kind.BACKSPACE, isSecondary = true))
   }
 
-  override fun onDraw(canvas: Canvas) {
+  private fun ensureBaseCache() {
+    val w = width; val h = height
+    if (w <= 0 || h <= 0) return
+    val existing = baseCache
+    if (existing == null || existing.width != w || existing.height != h) {
+      existing?.recycle()
+      val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+      baseCache = bmp
+      baseCanvas = Canvas(bmp)
+      baseDirty = true
+    }
+    if (baseDirty) {
+      baseCanvas?.let { drawStaticKeyboard(it, w, h) }
+      baseDirty = false
+    }
+  }
+
+  private fun drawStaticKeyboard(canvas: Canvas, w: Int, h: Int) {
     bgPaint.color = cBg
-    canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
+    canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), bgPaint)
 
-    val maxW = min(width.toFloat(), 640f * dp)
-    val startX = (width - maxW) / 2f + 6f * dp
-    val tbY = 6f * dp + 19f * dp
-
-    // Left badge pill in toolbar
+    val maxW = min(w.toFloat(), 640f * dp)
+    val startX = (w - maxW) / 2f + 6f * dp
     val pillW = 104f * dp
     val pillH = 26f * dp
     tmpRect.set(startX, 12f * dp, startX + pillW, 12f * dp + pillH)
     keyPaint.color = cPill
     canvas.drawRoundRect(tmpRect, pillH / 2f, pillH / 2f, keyPaint)
-    textPaint.typeface = Typeface.DEFAULT_BOLD
+    textPaint.typeface = boldTypeface
     textPaint.textSize = 11.5f * dp
     textPaint.color = if (shiftMode == 2) cAccent else cModText
     val pillText = when {
@@ -898,18 +924,33 @@ class KeyboardCanvasView(context: Context) : View(context) {
     }
     drawCenteredText(canvas, pillText, tmpRect)
 
-    val r = 10f * dp
-    val shadowOffset = 1.6f * dp
+    for (k in keys) drawSingleKey(canvas, k, pressed = false)
+  }
 
-    // Draw Clipboard list behind toolbars/bottom bar using clipRect
+  override fun onDraw(canvas: Canvas) {
+    if (mode != PanelMode.CLIPBOARD && width > 0 && height > 0) {
+      ensureBaseCache()
+      val cache = baseCache
+      if (cache != null) {
+        canvas.drawBitmap(cache, 0f, 0f, null)
+        activeKey?.let { drawSingleKey(canvas, it, pressed = true) }
+        drawFloatingPopup(canvas)
+        return
+      }
+    }
+
+    drawStaticKeyboard(canvas, width, height)
+
     if (mode == PanelMode.CLIPBOARD) {
+      val maxW = min(width.toFloat(), 640f * dp)
+      val startX = (width - maxW) / 2f + 6f * dp
+      val shadowOffset = 1.6f * dp
       val bodyTop = (6f + 38f + 7f + 34f + 7f) * dp
-      val bottomY = (6f + 38f + 7f + 38f + 46f * 3 + 7f * 4) * dp
-      val listBottom = bottomY - 7f * dp
+      val listBottom = (6f + 38f + 7f + 38f + 46f * 3 + 7f * 4) * dp - 7f * dp
       canvas.save()
       canvas.clipRect(0f, bodyTop, width.toFloat(), listBottom)
       if (clipItems.isEmpty()) {
-        textPaint.typeface = Typeface.DEFAULT
+        textPaint.typeface = uiTypeface
         textPaint.textSize = 13.5f * dp
         textPaint.color = cMuted
         tmpRect.set(startX, bodyTop, startX + maxW - 12f * dp, listBottom)
@@ -924,17 +965,16 @@ class KeyboardCanvasView(context: Context) : View(context) {
 
           keyPaint.color = if (isCardPressed) cPressed else cKey
           canvas.drawRoundRect(card.cardRect, 12f * dp, 12f * dp, keyPaint)
+          borderPaint.color = cKeyBorder
+          canvas.drawRoundRect(card.cardRect, 12f * dp, 12f * dp, borderPaint)
 
-          textPaint.typeface = Typeface.DEFAULT
+          textPaint.typeface = uiTypeface
           textPaint.textSize = 13.5f * dp
           textPaint.color = if (isCardPressed) cOnPressed else cText
           textPaint.textAlign = Paint.Align.LEFT
-          val textAvail = (card.deleteRect.left - card.cardRect.left - 18f * dp).coerceAtLeast(40f * dp)
-          val ellipsized = TextUtils.ellipsize(card.text.replace('\n', ' '), textPaint, textAvail, TextUtils.TruncateAt.END).toString()
           val fm = textPaint.fontMetrics
-          canvas.drawText(ellipsized, card.cardRect.left + 12f * dp, card.cardRect.centerY() - (fm.ascent + fm.descent) / 2f, textPaint)
+          canvas.drawText(card.preview, card.cardRect.left + 12f * dp, card.cardRect.centerY() - (fm.ascent + fm.descent) / 2f, textPaint)
 
-          // Delete icon on clip card
           val delPressed = activeClipIdx == card.index && activeClipDelete
           drawCloseIcon(canvas, card.deleteRect.centerX(), card.deleteRect.centerY(), 5.5f * dp, if (delPressed) cAccent else cMuted)
         }
@@ -942,113 +982,129 @@ class KeyboardCanvasView(context: Context) : View(context) {
       canvas.restore()
     }
 
-    // Draw Keys & Toolbar Icons
-    for (k in keys) {
-      val p = k === activeKey
-      val isToolbarBtn = k.kind == Kind.TOGGLE_EMOJI || k.kind == Kind.TOGGLE_CLIP || k.kind == Kind.SETTINGS || k.kind == Kind.HIDE
-      if (isToolbarBtn) {
-        val selected = (k.kind == Kind.TOGGLE_EMOJI && mode == PanelMode.EMOJI) || (k.kind == Kind.TOGGLE_CLIP && mode == PanelMode.CLIPBOARD)
-        if (p || selected) {
-          keyPaint.color = if (selected) cPressed else cPill
-          canvas.drawRoundRect(k.rect, 10f * dp, 10f * dp, keyPaint)
-        }
-        val ic = if (selected || p) cAccent else cMuted
-        when (k.kind) {
-          Kind.TOGGLE_EMOJI -> drawEmojiIcon(canvas, k.rect.centerX(), k.rect.centerY(), 8.5f * dp, ic)
-          Kind.TOGGLE_CLIP -> drawClipboardIcon(canvas, k.rect.centerX(), k.rect.centerY(), 8.5f * dp, ic)
-          Kind.SETTINGS -> drawGearIcon(canvas, k.rect.centerX(), k.rect.centerY(), 8.5f * dp, ic)
-          else -> drawChevronDownIcon(canvas, k.rect.centerX(), k.rect.centerY(), 7f * dp, ic)
-        }
-        continue
+    activeKey?.let { drawSingleKey(canvas, it, pressed = true) }
+    drawFloatingPopup(canvas)
+  }
+
+  private fun drawSingleKey(canvas: Canvas, k: KeyRect, pressed: Boolean) {
+    val isToolbarBtn = k.kind == Kind.TOGGLE_EMOJI || k.kind == Kind.TOGGLE_CLIP || k.kind == Kind.SETTINGS || k.kind == Kind.HIDE
+    if (isToolbarBtn) {
+      val selected = (k.kind == Kind.TOGGLE_EMOJI && mode == PanelMode.EMOJI) || (k.kind == Kind.TOGGLE_CLIP && mode == PanelMode.CLIPBOARD)
+      if (pressed || selected) {
+        keyPaint.color = if (selected) cPressed else cPill
+        canvas.drawRoundRect(k.rect, 10f * dp, 10f * dp, keyPaint)
       }
-
-      if (k.kind == Kind.TEXT && mode == PanelMode.EMOJI) {
-        if (p) {
-          keyPaint.color = cPressed
-          canvas.drawRoundRect(k.rect, 10f * dp, 10f * dp, keyPaint)
-        }
-        textPaint.textSize = 22f * dp
-        textPaint.color = cText
-        drawCenteredText(canvas, k.label, k.rect)
-        continue
-      }
-
-      val keyRadius = if (k.kind == Kind.ENTER || k.kind == Kind.SPACE || k.kind == Kind.EMOJI_CAT || k.kind == Kind.PASTE_LATEST || k.kind == Kind.CLEAR_CLIPS) k.rect.height() / 2f else r
-      val activeCat = k.kind == Kind.EMOJI_CAT && k.target == emojiCat
-
-      // Tactile 3D-lip shadow under keycap
-      if (!p) {
-        tmpRect.set(k.rect.left, k.rect.top + shadowOffset, k.rect.right, k.rect.bottom + shadowOffset)
-        shadowPaint.color = cKeyShadow
-        canvas.drawRoundRect(tmpRect, keyRadius, keyRadius, shadowPaint)
-      }
-
-      keyPaint.color = when {
-        k.kind == Kind.ENTER -> if (p) cPressed else cAccent
-        k.kind == Kind.SHIFT && shiftMode != 0 -> cPressed
-        activeCat -> cPressed
-        p -> cPressed
-        k.isSecondary -> cModKey
-        k.isNumber -> cNumKey
-        else -> cKey
-      }
-      canvas.drawRoundRect(k.rect, keyRadius, keyRadius, keyPaint)
-
-      val fg = when {
-        k.kind == Kind.ENTER -> if (p) cOnPressed else cOnAccent
-        k.kind == Kind.SHIFT && shiftMode != 0 -> cOnPressed
-        activeCat -> cOnPressed
-        p -> cOnPressed
-        k.isSecondary -> cModText
-        k.kind == Kind.SPACE -> cMuted
-        else -> cText
-      }
-
+      val ic = if (selected || pressed) cAccent else cMuted
       when (k.kind) {
-        Kind.SHIFT -> drawShiftIcon(canvas, k.rect.centerX(), k.rect.centerY(), 8.5f * dp, fg, shiftMode)
-        Kind.BACKSPACE -> drawBackspaceIcon(canvas, k.rect.centerX(), k.rect.centerY(), 9f * dp, fg)
-        Kind.GLOBE -> drawGlobeIcon(canvas, k.rect.centerX(), k.rect.centerY(), 8f * dp, fg)
-        Kind.ENTER -> if (k.label == "ENTER") drawEnterIcon(canvas, k.rect.centerX(), k.rect.centerY(), 8f * dp, fg) else {
-          textPaint.color = fg; textPaint.typeface = Typeface.DEFAULT_BOLD; textPaint.textSize = 13f * dp; drawCenteredText(canvas, k.label, k.rect)
+        Kind.TOGGLE_EMOJI -> drawEmojiIcon(canvas, k.rect.centerX(), k.rect.centerY(), 8.5f * dp, ic)
+        Kind.TOGGLE_CLIP -> drawClipboardIcon(canvas, k.rect.centerX(), k.rect.centerY(), 8.5f * dp, ic)
+        Kind.SETTINGS -> drawGearIcon(canvas, k.rect.centerX(), k.rect.centerY(), 8.5f * dp, ic)
+        else -> drawChevronDownIcon(canvas, k.rect.centerX(), k.rect.centerY(), 7f * dp, ic)
+      }
+      return
+    }
+
+    if (k.kind == Kind.TEXT && mode == PanelMode.EMOJI) {
+      if (pressed) {
+        keyPaint.color = cPressed
+        canvas.drawRoundRect(k.rect, 10f * dp, 10f * dp, keyPaint)
+      }
+      textPaint.textSize = 23f * dp
+      textPaint.color = cText
+      drawCenteredText(canvas, k.label, k.rect)
+      return
+    }
+
+    val r = 10f * dp
+    val shadowOffset = 1.6f * dp
+    val keyRadius = if (k.kind == Kind.ENTER || k.kind == Kind.SPACE || k.kind == Kind.EMOJI_CAT || k.kind == Kind.PASTE_LATEST || k.kind == Kind.CLEAR_CLIPS) k.rect.height() / 2f else r
+    val activeCat = k.kind == Kind.EMOJI_CAT && k.target == emojiCat
+
+    if (pressed) {
+      // Clear previous keycap lip when pressed for crisp tactile depression
+      bgPaint.color = cBg
+      tmpRect.set(k.rect.left - 1f, k.rect.top - 1f, k.rect.right + 1f, k.rect.bottom + shadowOffset + 1f)
+      canvas.drawRect(tmpRect, bgPaint)
+    } else {
+      tmpRect.set(k.rect.left, k.rect.top + shadowOffset, k.rect.right, k.rect.bottom + shadowOffset)
+      shadowPaint.color = cKeyShadow
+      canvas.drawRoundRect(tmpRect, keyRadius, keyRadius, shadowPaint)
+    }
+
+    val topShift = if (pressed) 1f * dp else 0f
+    tmpRect.set(k.rect.left, k.rect.top + topShift, k.rect.right, k.rect.bottom + topShift)
+
+    keyPaint.color = when {
+      k.kind == Kind.ENTER -> if (pressed) cPressed else cAccent
+      k.kind == Kind.SHIFT && shiftMode != 0 -> cPressed
+      activeCat -> cPressed
+      pressed -> cPressed
+      k.isSecondary -> cModKey
+      k.isNumber -> cNumKey
+      else -> cKey
+    }
+    canvas.drawRoundRect(tmpRect, keyRadius, keyRadius, keyPaint)
+    if (k.kind != Kind.ENTER) {
+      borderPaint.color = cKeyBorder
+      canvas.drawRoundRect(tmpRect, keyRadius, keyRadius, borderPaint)
+    }
+
+    val fg = when {
+      k.kind == Kind.ENTER -> if (pressed) cOnPressed else cOnAccent
+      k.kind == Kind.SHIFT && shiftMode != 0 -> cOnPressed
+      activeCat -> cOnPressed
+      pressed -> cOnPressed
+      k.isSecondary -> cModText
+      k.kind == Kind.SPACE -> cMuted
+      else -> cText
+    }
+
+    when (k.kind) {
+      Kind.SHIFT -> drawShiftIcon(canvas, tmpRect.centerX(), tmpRect.centerY(), 8.5f * dp, fg, shiftMode)
+      Kind.BACKSPACE -> drawBackspaceIcon(canvas, tmpRect.centerX(), tmpRect.centerY(), 9f * dp, fg)
+      Kind.GLOBE -> drawGlobeIcon(canvas, tmpRect.centerX(), tmpRect.centerY(), 8f * dp, fg)
+      Kind.ENTER -> if (k.label == "ENTER") drawEnterIcon(canvas, tmpRect.centerX(), tmpRect.centerY(), 8f * dp, fg) else {
+        textPaint.color = fg; textPaint.typeface = boldTypeface; textPaint.textSize = 13f * dp; drawCenteredText(canvas, k.label, tmpRect)
+      }
+      else -> {
+        textPaint.color = fg
+        textPaint.typeface = when {
+          k.isNumber -> monoTypeface
+          k.kind == Kind.LAYER || k.kind == Kind.PASTE_LATEST || k.kind == Kind.CLEAR_CLIPS -> boldTypeface
+          else -> uiTypeface
         }
-        else -> {
-          textPaint.color = fg
-          textPaint.typeface = when {
-            k.isNumber -> Typeface.MONOSPACE
-            k.kind == Kind.LAYER || k.kind == Kind.PASTE_LATEST || k.kind == Kind.CLEAR_CLIPS -> Typeface.DEFAULT_BOLD
-            else -> Typeface.DEFAULT
-          }
-          textPaint.textSize = when {
-            k.kind == Kind.SPACE -> 12f * dp
-            k.kind == Kind.LAYER || k.kind == Kind.PASTE_LATEST || k.kind == Kind.CLEAR_CLIPS -> 12.5f * dp
-            k.kind == Kind.EMOJI_CAT -> 16f * dp
-            k.isNumber -> 15f * dp
-            else -> 20f * dp
-          }
-          drawCenteredText(canvas, k.label, k.rect)
+        textPaint.textSize = when {
+          k.kind == Kind.SPACE -> 12.5f * dp
+          k.kind == Kind.LAYER || k.kind == Kind.PASTE_LATEST || k.kind == Kind.CLEAR_CLIPS -> 12.5f * dp
+          k.kind == Kind.EMOJI_CAT -> 16.5f * dp
+          k.isNumber -> 15.5f * dp
+          else -> 21.5f * dp
         }
+        drawCenteredText(canvas, k.label, tmpRect)
       }
     }
+  }
 
-    // Floating key preview bubble on character press
-    val ak = activeKey
-    if (mode == PanelMode.KEYS && ak != null && ak.kind == Kind.CHAR && !ak.isSecondary) {
-      val popW = 48f * dp
-      val popH = 46f * dp
-      val cx = ak.rect.centerX()
-      val top = (ak.rect.top - popH - 6f * dp).coerceAtLeast(2f * dp)
-      tmpRect.set(cx - popW / 2f, top + 2f * dp, cx + popW / 2f, top + popH + 2f * dp)
-      shadowPaint.color = cKeyShadow
-      canvas.drawRoundRect(tmpRect, 14f * dp, 14f * dp, shadowPaint)
+  private fun drawFloatingPopup(canvas: Canvas) {
+    val ak = activeKey ?: return
+    if (mode != PanelMode.KEYS || ak.kind != Kind.CHAR || ak.isSecondary) return
+    val popW = 52f * dp
+    val popH = 50f * dp
+    val cx = ak.rect.centerX().coerceIn(popW / 2f + 4f * dp, width - popW / 2f - 4f * dp)
+    val top = (ak.rect.top - popH - 6f * dp).coerceAtLeast(2f * dp)
+    tmpRect.set(cx - popW / 2f, top + 2f * dp, cx + popW / 2f, top + popH + 2f * dp)
+    shadowPaint.color = cKeyShadow
+    canvas.drawRoundRect(tmpRect, 15f * dp, 15f * dp, shadowPaint)
 
-      tmpRect.set(cx - popW / 2f, top, cx + popW / 2f, top + popH)
-      keyPaint.color = cPressed
-      canvas.drawRoundRect(tmpRect, 14f * dp, 14f * dp, keyPaint)
-      textPaint.color = cOnPressed
-      textPaint.typeface = Typeface.DEFAULT_BOLD
-      textPaint.textSize = 24f * dp
-      drawCenteredText(canvas, ak.label, tmpRect)
-    }
+    tmpRect.set(cx - popW / 2f, top, cx + popW / 2f, top + popH)
+    keyPaint.color = cPressed
+    canvas.drawRoundRect(tmpRect, 15f * dp, 15f * dp, keyPaint)
+    borderPaint.color = cKeyBorder
+    canvas.drawRoundRect(tmpRect, 15f * dp, 15f * dp, borderPaint)
+    textPaint.color = cOnPressed
+    textPaint.typeface = boldTypeface
+    textPaint.textSize = 26f * dp
+    drawCenteredText(canvas, ak.label, tmpRect)
   }
 
   private fun drawCenteredText(canvas: Canvas, text: String, rect: RectF) {
@@ -1057,20 +1113,19 @@ class KeyboardCanvasView(context: Context) : View(context) {
     canvas.drawText(text, rect.centerX(), rect.centerY() - (fm.ascent + fm.descent) / 2f, textPaint)
   }
 
-  // Crisp Canvas Vector Icons
   private fun drawEmojiIcon(c: Canvas, cx: Float, cy: Float, r: Float, color: Int) {
-    iconPaint.style = Paint.Style.STROKE; iconPaint.strokeWidth = 1.7f * dp; iconPaint.color = color
+    iconPaint.style = Paint.Style.STROKE; iconPaint.strokeWidth = 1.8f * dp; iconPaint.color = color
     c.drawCircle(cx, cy, r, iconPaint)
     iconPaint.style = Paint.Style.FILL
-    c.drawCircle(cx - r * 0.34f, cy - r * 0.2f, 1.2f * dp, iconPaint)
-    c.drawCircle(cx + r * 0.34f, cy - r * 0.2f, 1.2f * dp, iconPaint)
+    c.drawCircle(cx - r * 0.34f, cy - r * 0.2f, 1.25f * dp, iconPaint)
+    c.drawCircle(cx + r * 0.34f, cy - r * 0.2f, 1.25f * dp, iconPaint)
     iconPaint.style = Paint.Style.STROKE
     tmpRect.set(cx - r * 0.45f, cy - r * 0.1f, cx + r * 0.45f, cy + r * 0.55f)
     c.drawArc(tmpRect, 15f, 150f, false, iconPaint)
   }
 
   private fun drawClipboardIcon(c: Canvas, cx: Float, cy: Float, r: Float, color: Int) {
-    iconPaint.style = Paint.Style.STROKE; iconPaint.strokeWidth = 1.7f * dp; iconPaint.color = color
+    iconPaint.style = Paint.Style.STROKE; iconPaint.strokeWidth = 1.8f * dp; iconPaint.color = color
     tmpRect.set(cx - r * 0.72f, cy - r * 0.72f, cx + r * 0.72f, cy + r * 0.92f)
     c.drawRoundRect(tmpRect, 2.5f * dp, 2.5f * dp, iconPaint)
     tmpRect.set(cx - r * 0.35f, cy - r * 0.95f, cx + r * 0.35f, cy - r * 0.52f)
@@ -1080,162 +1135,155 @@ class KeyboardCanvasView(context: Context) : View(context) {
   }
 
   private fun drawGearIcon(c: Canvas, cx: Float, cy: Float, r: Float, color: Int) {
-    iconPaint.style = Paint.Style.STROKE; iconPaint.strokeWidth = 1.7f * dp; iconPaint.color = color
+    iconPaint.style = Paint.Style.STROKE; iconPaint.strokeWidth = 1.8f * dp; iconPaint.color = color
     c.drawCircle(cx, cy, r * 0.42f, iconPaint)
     for (i in 0 until 6) {
       val ang = Math.toRadians(i * 60.0)
-      val x1 = (cx + kotlin.math.cos(ang) * r * 0.62f).toFloat()
-      val y1 = (cy + kotlin.math.sin(ang) * r * 0.62f).toFloat()
-      val x2 = (cx + kotlin.math.cos(ang) * r * 0.9f).toFloat()
-      val y2 = (cy + kotlin.math.sin(ang) * r * 0.9f).toFloat()
-      c.drawLine(x1, y1, x2, y2, iconPaint)
+      c.drawLine((cx + kotlin.math.cos(ang) * r * 0.62f).toFloat(), (cy + kotlin.math.sin(ang) * r * 0.62f).toFloat(), (cx + kotlin.math.cos(ang) * r * 0.9f).toFloat(), (cy + kotlin.math.sin(ang) * r * 0.9f).toFloat(), iconPaint)
     }
   }
 
   private fun drawChevronDownIcon(c: Canvas, cx: Float, cy: Float, r: Float, color: Int) {
     iconPaint.style = Paint.Style.STROKE; iconPaint.strokeWidth = 2f * dp; iconPaint.color = color
-    iconPath.reset()
-    iconPath.moveTo(cx - r * 0.75f, cy - r * 0.25f)
-    iconPath.lineTo(cx, cy + r * 0.4f)
-    iconPath.lineTo(cx + r * 0.75f, cy - r * 0.25f)
-    c.drawPath(iconPath, iconPaint)
+    iconPath.reset(); iconPath.moveTo(cx - r * 0.75f, cy - r * 0.25f); iconPath.lineTo(cx, cy + r * 0.4f); iconPath.lineTo(cx + r * 0.75f, cy - r * 0.25f); c.drawPath(iconPath, iconPaint)
   }
 
   private fun drawShiftIcon(c: Canvas, cx: Float, cy: Float, r: Float, color: Int, mode: Int) {
     iconPaint.color = color; iconPaint.strokeWidth = 1.9f * dp
     iconPaint.style = if (mode == 0) Paint.Style.STROKE else Paint.Style.FILL_AND_STROKE
     iconPath.reset()
-    iconPath.moveTo(cx, cy - r * 0.85f)
-    iconPath.lineTo(cx + r * 0.82f, cy + r * 0.05f)
-    iconPath.lineTo(cx + r * 0.36f, cy + r * 0.05f)
-    iconPath.lineTo(cx + r * 0.36f, cy + r * 0.7f)
-    iconPath.lineTo(cx - r * 0.36f, cy + r * 0.7f)
-    iconPath.lineTo(cx - r * 0.36f, cy + r * 0.05f)
-    iconPath.lineTo(cx - r * 0.82f, cy + r * 0.05f)
-    iconPath.close()
+    iconPath.moveTo(cx, cy - r * 0.85f); iconPath.lineTo(cx + r * 0.82f, cy + r * 0.05f); iconPath.lineTo(cx + r * 0.36f, cy + r * 0.05f)
+    iconPath.lineTo(cx + r * 0.36f, cy + r * 0.7f); iconPath.lineTo(cx - r * 0.36f, cy + r * 0.7f); iconPath.lineTo(cx - r * 0.36f, cy + r * 0.05f)
+    iconPath.lineTo(cx - r * 0.82f, cy + r * 0.05f); iconPath.close()
     c.drawPath(iconPath, iconPaint)
-    if (mode == 2) {
-      iconPaint.style = Paint.Style.FILL
-      c.drawRect(cx - r * 0.5f, cy + r * 0.9f, cx + r * 0.5f, cy + r * 1.1f, iconPaint)
-    }
+    if (mode == 2) { iconPaint.style = Paint.Style.FILL; c.drawRect(cx - r * 0.5f, cy + r * 0.9f, cx + r * 0.5f, cy + r * 1.1f, iconPaint) }
   }
 
   private fun drawBackspaceIcon(c: Canvas, cx: Float, cy: Float, r: Float, color: Int) {
-    iconPaint.style = Paint.Style.STROKE; iconPaint.strokeWidth = 1.8f * dp; iconPaint.color = color
-    iconPath.reset()
-    iconPath.moveTo(cx - r * 0.95f, cy)
-    iconPath.lineTo(cx - r * 0.4f, cy - r * 0.62f)
-    iconPath.lineTo(cx + r * 0.88f, cy - r * 0.62f)
-    iconPath.lineTo(cx + r * 0.88f, cy + r * 0.62f)
-    iconPath.lineTo(cx - r * 0.4f, cy + r * 0.62f)
-    iconPath.close()
-    c.drawPath(iconPath, iconPaint)
+    iconPaint.style = Paint.Style.STROKE; iconPaint.strokeWidth = 1.85f * dp; iconPaint.color = color
+    iconPath.reset(); iconPath.moveTo(cx - r * 0.95f, cy); iconPath.lineTo(cx - r * 0.4f, cy - r * 0.62f); iconPath.lineTo(cx + r * 0.88f, cy - r * 0.62f)
+    iconPath.lineTo(cx + r * 0.88f, cy + r * 0.62f); iconPath.lineTo(cx - r * 0.4f, cy + r * 0.62f); iconPath.close(); c.drawPath(iconPath, iconPaint)
     c.drawLine(cx - r * 0.1f, cy - r * 0.25f, cx + r * 0.45f, cy + r * 0.25f, iconPaint)
     c.drawLine(cx + r * 0.45f, cy - r * 0.25f, cx - r * 0.1f, cy + r * 0.25f, iconPaint)
   }
 
   private fun drawGlobeIcon(c: Canvas, cx: Float, cy: Float, r: Float, color: Int) {
-    iconPaint.style = Paint.Style.STROKE; iconPaint.strokeWidth = 1.6f * dp; iconPaint.color = color
-    c.drawCircle(cx, cy, r, iconPaint)
-    tmpRect.set(cx - r * 0.45f, cy - r, cx + r * 0.45f, cy + r)
-    c.drawOval(tmpRect, iconPaint)
-    c.drawLine(cx - r, cy, cx + r, cy, iconPaint)
+    iconPaint.style = Paint.Style.STROKE; iconPaint.strokeWidth = 1.7f * dp; iconPaint.color = color
+    c.drawCircle(cx, cy, r, iconPaint); tmpRect.set(cx - r * 0.45f, cy - r, cx + r * 0.45f, cy + r); c.drawOval(tmpRect, iconPaint); c.drawLine(cx - r, cy, cx + r, cy, iconPaint)
   }
 
   private fun drawEnterIcon(c: Canvas, cx: Float, cy: Float, r: Float, color: Int) {
-    iconPaint.style = Paint.Style.STROKE; iconPaint.strokeWidth = 2f * dp; iconPaint.color = color
-    iconPath.reset()
-    iconPath.moveTo(cx + r * 0.75f, cy - r * 0.45f)
-    iconPath.lineTo(cx + r * 0.75f, cy + r * 0.22f)
-    iconPath.lineTo(cx - r * 0.65f, cy + r * 0.22f)
-    c.drawPath(iconPath, iconPaint)
-    iconPath.reset()
-    iconPath.moveTo(cx - r * 0.25f, cy - r * 0.18f)
-    iconPath.lineTo(cx - r * 0.72f, cy + r * 0.22f)
-    iconPath.lineTo(cx - r * 0.25f, cy + r * 0.62f)
-    c.drawPath(iconPath, iconPaint)
+    iconPaint.style = Paint.Style.STROKE; iconPaint.strokeWidth = 2.1f * dp; iconPaint.color = color
+    iconPath.reset(); iconPath.moveTo(cx + r * 0.75f, cy - r * 0.45f); iconPath.lineTo(cx + r * 0.75f, cy + r * 0.22f); iconPath.lineTo(cx - r * 0.65f, cy + r * 0.22f); c.drawPath(iconPath, iconPaint)
+    iconPath.reset(); iconPath.moveTo(cx - r * 0.25f, cy - r * 0.18f); iconPath.lineTo(cx - r * 0.72f, cy + r * 0.22f); iconPath.lineTo(cx - r * 0.25f, cy + r * 0.62f); c.drawPath(iconPath, iconPaint)
   }
 
   private fun drawCloseIcon(c: Canvas, cx: Float, cy: Float, r: Float, color: Int) {
-    iconPaint.style = Paint.Style.STROKE; iconPaint.strokeWidth = 1.8f * dp; iconPaint.color = color
-    c.drawLine(cx - r, cy - r, cx + r, cy + r, iconPaint)
-    c.drawLine(cx + r, cy - r, cx - r, cy + r, iconPaint)
+    iconPaint.style = Paint.Style.STROKE; iconPaint.strokeWidth = 1.85f * dp; iconPaint.color = color
+    c.drawLine(cx - r, cy - r, cx + r, cy + r, iconPaint); c.drawLine(cx + r, cy - r, cx - r, cy + r, iconPaint)
+  }
+
+  private fun beginKeyPress(x: Float, y: Float, pointerId: Int) {
+    handler.removeCallbacks(repeatBackspace); handler.removeCallbacks(spaceLongPress)
+    longPressHandled = false; isDragging = false; downY = y; lastY = y
+    activePointerId = pointerId
+    activeKey = keys.firstOrNull { it.rect.contains(x, y) }
+    activeClipIdx = -1; activeClipDelete = false
+
+    if (activeKey == null && mode == PanelMode.CLIPBOARD) {
+      val bodyTop = (6f + 38f + 7f + 34f + 7f) * dp
+      val bottomY = (6f + 38f + 7f + 38f + 46f * 3 + 7f * 4) * dp - 7f * dp
+      if (y in bodyTop..bottomY) {
+        val card = clipCards.firstOrNull { it.cardRect.contains(x, y) }
+        if (card != null) {
+          activeClipIdx = card.index
+          activeClipDelete = card.deleteRect.contains(x, y)
+        }
+      }
+    }
+
+    if (activeKey != null) {
+      vibrateTap()
+      playTapSound(activeKey?.kind)
+      if (activeKey?.kind == Kind.BACKSPACE) {
+        onKeyAction?.invoke(Action.Backspace)
+        handler.postDelayed(repeatBackspace, 340L)
+      } else if (activeKey?.kind == Kind.SPACE) {
+        handler.postDelayed(spaceLongPress, 450L)
+      }
+    } else if (activeClipIdx >= 0) {
+      vibrateTap()
+      playTapSound(null)
+    }
+    invalidate()
+  }
+
+  private fun finishCurrentPress() {
+    handler.removeCallbacks(repeatBackspace); handler.removeCallbacks(spaceLongPress)
+    val releasedKey = activeKey
+    val relClipIdx = activeClipIdx
+    val relClipDel = activeClipDelete
+    activeKey = null; activeClipIdx = -1; activeClipDelete = false
+    activePointerId = MotionEvent.INVALID_POINTER_ID
+
+    if (!isDragging) {
+      if (releasedKey != null && !longPressHandled) {
+        dispatchKey(releasedKey)
+      } else if (relClipIdx >= 0 && relClipIdx in clipItems.indices) {
+        if (relClipDel) onKeyAction?.invoke(Action.DeleteClip(relClipIdx))
+        else onKeyAction?.invoke(Action.Text(clipItems[relClipIdx]))
+      }
+    }
+    invalidate()
   }
 
   override fun onTouchEvent(event: MotionEvent): Boolean {
     when (event.actionMasked) {
       MotionEvent.ACTION_DOWN -> {
-        handler.removeCallbacks(repeatBackspace); handler.removeCallbacks(spaceLongPress)
-        longPressHandled = false; isDragging = false; downY = event.y; lastY = event.y
-        activeKey = keys.firstOrNull { it.rect.contains(event.x, event.y) }
-        activeClipIdx = -1; activeClipDelete = false
-
-        if (activeKey == null && mode == PanelMode.CLIPBOARD) {
-          val bodyTop = (6f + 38f + 7f + 34f + 7f) * dp
-          val bottomY = (6f + 38f + 7f + 38f + 46f * 3 + 7f * 4) * dp - 7f * dp
-          if (event.y in bodyTop..bottomY) {
-            val card = clipCards.firstOrNull { it.cardRect.contains(event.x, event.y) }
-            if (card != null) {
-              activeClipIdx = card.index
-              activeClipDelete = card.deleteRect.contains(event.x, event.y)
-            }
-          }
-        }
-
-        if (activeKey != null) {
-          vibrateTap()
-          playTapSound(activeKey?.kind)
-          if (activeKey?.kind == Kind.BACKSPACE) {
-            onKeyAction?.invoke(Action.Backspace)
-            handler.postDelayed(repeatBackspace, 360L)
-          } else if (activeKey?.kind == Kind.SPACE) {
-            handler.postDelayed(spaceLongPress, 450L)
-          }
-        } else if (activeClipIdx >= 0) {
-          vibrateTap()
-          playTapSound(null)
-        }
-        invalidate()
+        beginKeyPress(event.x, event.y, event.getPointerId(0))
+        return true
+      }
+      MotionEvent.ACTION_POINTER_DOWN -> {
+        // Multi-touch roll-over: commit the first thumb's key immediately and start the second thumb's key!
+        val idx = event.actionIndex
+        if (activeKey != null && !longPressHandled && !isDragging) finishCurrentPress()
+        beginKeyPress(event.getX(idx), event.getY(idx), event.getPointerId(idx))
         return true
       }
       MotionEvent.ACTION_MOVE -> {
-        if (mode == PanelMode.CLIPBOARD && activeKey == null && abs(event.y - downY) > 8f * dp) {
+        val pIdx = event.findPointerIndex(activePointerId)
+        if (pIdx < 0) return true
+        val mx = event.getX(pIdx); val my = event.getY(pIdx)
+        if (mode == PanelMode.CLIPBOARD && activeKey == null && abs(my - downY) > 8f * dp) {
           isDragging = true
           activeClipIdx = -1
-          clipScrollY = (clipScrollY - (event.y - lastY)).coerceIn(0f, maxClipScrollY)
-          lastY = event.y
+          clipScrollY = (clipScrollY - (my - lastY)).coerceIn(0f, maxClipScrollY)
+          lastY = my
           rebuildKeys(width)
           invalidate()
           return true
         }
-        val hit = keys.firstOrNull { it.rect.contains(event.x, event.y) }
+        val hit = keys.firstOrNull { it.rect.contains(mx, my) }
         if (hit !== activeKey && activeKey?.kind != Kind.BACKSPACE && activeKey?.kind != Kind.SPACE) {
           activeKey = hit
           invalidate()
         }
         return true
       }
+      MotionEvent.ACTION_POINTER_UP -> {
+        val idx = event.actionIndex
+        if (event.getPointerId(idx) == activePointerId) finishCurrentPress()
+        return true
+      }
       MotionEvent.ACTION_UP -> {
-        handler.removeCallbacks(repeatBackspace); handler.removeCallbacks(spaceLongPress)
-        val releasedKey = activeKey
-        val relClipIdx = activeClipIdx
-        val relClipDel = activeClipDelete
-        activeKey = null; activeClipIdx = -1; activeClipDelete = false
-
-        if (!isDragging) {
-          if (releasedKey != null && !longPressHandled) {
-            dispatchKey(releasedKey)
-          } else if (relClipIdx >= 0 && relClipIdx in clipItems.indices) {
-            if (relClipDel) onKeyAction?.invoke(Action.DeleteClip(relClipIdx))
-            else onKeyAction?.invoke(Action.Text(clipItems[relClipIdx]))
-          }
-        }
-        invalidate()
+        if (activePointerId != MotionEvent.INVALID_POINTER_ID) finishCurrentPress()
         return true
       }
       MotionEvent.ACTION_CANCEL -> {
         handler.removeCallbacks(repeatBackspace); handler.removeCallbacks(spaceLongPress)
-        activeKey = null; activeClipIdx = -1; activeClipDelete = false; invalidate()
+        activeKey = null; activeClipIdx = -1; activeClipDelete = false
+        activePointerId = MotionEvent.INVALID_POINTER_ID
+        invalidate()
         return true
       }
     }
@@ -1287,6 +1335,9 @@ class KeyboardCanvasView(context: Context) : View(context) {
   fun releaseAudio() {
     soundPlayer?.release()
     soundPlayer = null
+    baseCache?.recycle()
+    baseCache = null
+    baseCanvas = null
   }
 
   private fun vibrateTap() {
@@ -1309,6 +1360,7 @@ class MainActivity : ComponentActivity() {
         layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
       }
     }
+    applyAutoFullScreen()
     setContent {
       val ctx = LocalContext.current
       val dark = isSystemInDarkTheme()
@@ -1321,12 +1373,22 @@ class MainActivity : ComponentActivity() {
       MaterialTheme(colorScheme = scheme) { CompanionSetupScreen() }
     }
   }
+
+  override fun onWindowFocusChanged(hasFocus: Boolean) {
+    super.onWindowFocusChanged(hasFocus)
+    if (hasFocus) applyAutoFullScreen()
+  }
+
+  private fun applyAutoFullScreen() {
+    val controller = WindowCompat.getInsetsController(window, window.decorView)
+    controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    controller.hide(WindowInsetsCompat.Type.systemBars())
+  }
 }
 
 @Composable
 fun CompanionSetupScreen() {
   val ctx = LocalContext.current
-  val view = LocalView.current
   val colors = MaterialTheme.colorScheme
   var status by remember { mutableStateOf(queryImeStatus(ctx)) }
   var settings by remember { mutableStateOf(KeyboardPrefs.read(ctx)) }
@@ -1335,17 +1397,6 @@ fun CompanionSetupScreen() {
 
   DisposableEffect(Unit) {
     onDispose { soundPreviewer.release() }
-  }
-
-  LaunchedEffect(settings.fullScreenApp) {
-    val win = (ctx as? ComponentActivity)?.window ?: return@LaunchedEffect
-    val controller = WindowCompat.getInsetsController(win, view)
-    controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-    if (settings.fullScreenApp) {
-      controller.hide(WindowInsetsCompat.Type.systemBars())
-    } else {
-      controller.show(WindowInsetsCompat.Type.systemBars())
-    }
   }
 
   LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -1389,19 +1440,6 @@ fun CompanionSetupScreen() {
                   )
                 }
               }
-            }
-            IconButton(
-              onClick = {
-                settings = settings.copy(fullScreenApp = !settings.fullScreenApp)
-                KeyboardPrefs.update(ctx, settings)
-              },
-              modifier = Modifier.testTag("hero_fullscreen_button"),
-            ) {
-              Icon(
-                imageVector = if (settings.fullScreenApp) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
-                contentDescription = stringResource(R.string.fullscreen_toggle_cd),
-                tint = colors.onPrimaryContainer,
-              )
             }
           }
         }
@@ -1452,10 +1490,6 @@ fun CompanionSetupScreen() {
               Icon(Icons.Outlined.Tune, null, tint = colors.primary)
               Text(stringResource(R.string.prefs_section_title), style = MaterialTheme.typography.titleMedium)
             }
-            ToggleRow(stringResource(R.string.pref_fullscreen_title), stringResource(R.string.pref_fullscreen_desc), settings.fullScreenApp, "fullscreen_switch") {
-              settings = settings.copy(fullScreenApp = it); KeyboardPrefs.update(ctx, settings)
-            }
-            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.4f))
             ToggleRow(stringResource(R.string.pref_sound_title), stringResource(R.string.pref_sound_desc), settings.soundEnabled, "sound_switch") {
               settings = settings.copy(soundEnabled = it); KeyboardPrefs.update(ctx, settings)
               if (it) soundPreviewer.play(KeySoundPlayer.ROLE_KEY, settings.soundStyle, preview = true)

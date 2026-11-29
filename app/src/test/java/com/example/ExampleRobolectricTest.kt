@@ -40,7 +40,7 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `v1_1 sound and fullscreen preferences persist`() {
+  fun `v1_1 sound preferences persist`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val updated = KeyboardSettings(
       hapticEnabled = false,
@@ -48,7 +48,6 @@ class ExampleRobolectricTest {
       doubleSpacePeriod = false,
       soundEnabled = true,
       soundStyle = KeySoundPlayer.STYLE_MECHANICAL,
-      fullScreenApp = true,
     )
     KeyboardPrefs.update(context, updated)
     assertEquals(updated, KeyboardPrefs.read(context))
