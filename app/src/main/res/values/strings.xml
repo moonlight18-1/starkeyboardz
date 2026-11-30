@@ -45,6 +45,9 @@
     <string name="custom_bg_photo_active">Photo background active</string>
     <string name="custom_bg_video_active">Looping video background active</string>
     <string name="custom_bg_dim_label">Key contrast dim: %1$d%%</string>
+    <string name="custom_bg_video_sound_title">Video background sound</string>
+    <string name="custom_bg_video_sound_desc">Play video audio while the keyboard is open</string>
+    <string name="custom_bg_video_volume_label">Video volume: %1$d%%</string>
     <string name="custom_bg_applying">Preparing media…</string>
     <string name="custom_bg_photo_badge">Photo</string>
     <string name="custom_bg_video_badge">Video</string>

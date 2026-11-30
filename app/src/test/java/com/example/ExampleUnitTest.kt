@@ -16,5 +16,7 @@ class ExampleUnitTest {
     assertEquals(0, defaults.fontId)
     assertEquals(0, defaults.customBgType)
     assertEquals(35, defaults.customBgDim)
+    assertEquals(true, defaults.videoSoundEnabled)
+    assertEquals(65, defaults.videoVolume)
   }
 }

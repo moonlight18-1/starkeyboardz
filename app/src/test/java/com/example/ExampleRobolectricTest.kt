@@ -101,6 +101,8 @@ class ExampleRobolectricTest {
       customBgType = KeyboardPrefs.CUSTOM_BG_IMAGE,
       customBgVersion = 42L,
       customBgDim = 50,
+      videoSoundEnabled = false,
+      videoVolume = 35,
     )
     KeyboardPrefs.update(context, updated)
     assertEquals(updated, KeyboardPrefs.read(context))

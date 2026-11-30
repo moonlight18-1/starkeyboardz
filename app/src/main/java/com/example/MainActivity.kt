@@ -14,6 +14,7 @@ import android.graphics.Canvas
 import android.graphics.ImageDecoder
 import android.graphics.LinearGradient
 import android.graphics.Matrix
+import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
@@ -48,6 +49,7 @@ import android.view.MotionEvent
 import android.view.Surface
 import android.view.TextureView
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.view.Window
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
@@ -219,6 +221,8 @@ data class KeyboardSettings(
   val customBgType: Int = 0,
   val customBgVersion: Long = 0L,
   val customBgDim: Int = 35,
+  val videoSoundEnabled: Boolean = true,
+  val videoVolume: Int = 65,
 )
 
 data class KeyboardThemeColors(
@@ -605,6 +609,8 @@ object KeyboardPrefs {
       customBgType = it.getInt("custom_bg_type", CUSTOM_BG_NONE).coerceIn(0, CUSTOM_BG_VIDEO),
       customBgVersion = it.getLong("custom_bg_version", 0L),
       customBgDim = it.getInt("custom_bg_dim", 35).coerceIn(0, 75),
+      videoSoundEnabled = it.getBoolean("video_sound_enabled", true),
+      videoVolume = it.getInt("video_volume", 65).coerceIn(0, 100),
     )
   }
 
@@ -620,6 +626,8 @@ object KeyboardPrefs {
       .putInt("custom_bg_type", s.customBgType.coerceIn(0, CUSTOM_BG_VIDEO))
       .putLong("custom_bg_version", s.customBgVersion)
       .putInt("custom_bg_dim", s.customBgDim.coerceIn(0, 75))
+      .putBoolean("video_sound_enabled", s.videoSoundEnabled)
+      .putInt("video_volume", s.videoVolume.coerceIn(0, 100))
       .apply()
   }
 
@@ -921,15 +929,25 @@ class StarKeyboardContainer(context: Context) : FrameLayout(context) {
   }
   val keyboardView = KeyboardCanvasView(context)
 
+  private val topCornerPx = 20f * resources.displayMetrics.density
   private var mediaPlayer: MediaPlayer? = null
   private var surface: Surface? = null
   private var currentVideoVersion = -1L
   private var wantVideo = false
+  private var videoSoundEnabled = true
+  private var videoVolume = 65
   private var videoW = 0
   private var videoH = 0
   private val cropMatrix = Matrix()
 
   init {
+    clipToOutline = true
+    outlineProvider = object : ViewOutlineProvider() {
+      override fun getOutline(view: View, outline: Outline) {
+        val r = topCornerPx
+        outline.setRoundRect(0, 0, view.width, view.height + r.toInt(), r)
+      }
+    }
     addView(videoView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     addView(keyboardView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     videoView.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
@@ -977,6 +995,9 @@ class StarKeyboardContainer(context: Context) : FrameLayout(context) {
     }
   }
 
+  private fun currentVideoGain(): Float =
+    if (videoSoundEnabled) (videoVolume.coerceIn(0, 100) / 100f) else 0f
+
   fun syncSettings(s: KeyboardSettings) {
     keyboardView.hapticEnabled = s.hapticEnabled
     keyboardView.soundEnabled = s.soundEnabled
@@ -984,6 +1005,8 @@ class StarKeyboardContainer(context: Context) : FrameLayout(context) {
     keyboardView.setFont(s.fontId)
     keyboardView.setTheme(s.themeId)
     keyboardView.setCustomMedia(s.customBgType, s.customBgVersion, s.customBgDim)
+    videoSoundEnabled = s.videoSoundEnabled
+    videoVolume = s.videoVolume
 
     val vidFile = KeyboardPrefs.customVideoFile(context)
     if (s.customBgType == KeyboardPrefs.CUSTOM_BG_VIDEO && vidFile.exists()) {
@@ -996,7 +1019,13 @@ class StarKeyboardContainer(context: Context) : FrameLayout(context) {
       val reload = currentVideoVersion != s.customBgVersion || mediaPlayer == null
       currentVideoVersion = s.customBgVersion
       if (surface != null) {
-        if (reload) prepareAndStartVideo(forceReload = true) else resumeVideo()
+        if (reload) {
+          prepareAndStartVideo(forceReload = true)
+        } else {
+          val gain = currentVideoGain()
+          runCatching { mediaPlayer?.setVolume(gain, gain) }
+          resumeVideo()
+        }
       }
     } else {
       wantVideo = false
@@ -1015,16 +1044,25 @@ class StarKeyboardContainer(context: Context) : FrameLayout(context) {
     val file = KeyboardPrefs.customVideoFile(context)
     if (!file.exists()) return
     if (!forceReload && mediaPlayer != null) {
+      val gain = currentVideoGain()
+      runCatching { mediaPlayer?.setVolume(gain, gain) }
       resumeVideo()
       return
     }
     releasePlayer()
     runCatching {
       val mp = MediaPlayer().apply {
+        setAudioAttributes(
+          AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+            .build(),
+        )
         setDataSource(file.absolutePath)
         setSurface(sf)
         isLooping = true
-        setVolume(0f, 0f)
+        val initialGain = currentVideoGain()
+        setVolume(initialGain, initialGain)
         setOnVideoSizeChangedListener { _, vw, vh ->
           videoW = vw
           videoH = vh
@@ -1032,6 +1070,8 @@ class StarKeyboardContainer(context: Context) : FrameLayout(context) {
         }
         setOnPreparedListener { player ->
           if (wantVideo) {
+            val gain = currentVideoGain()
+            runCatching { player.setVolume(gain, gain) }
             applyVideoCrop()
             runCatching { player.start() }
           }
@@ -1476,6 +1516,12 @@ class KeyboardCanvasView(context: Context) : View(context) {
   private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
   private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
   private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.DITHER_FLAG).apply { textAlign = Paint.Align.CENTER }
+  private val navScrimPaint = Paint()
+  private var navScrimShader: LinearGradient? = null
+  private var navScrimH = 0f
+  private val frameRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.15f * dp }
+  private val frameRimPath = Path()
+  private var frameRimW = 0
   private val tmpRect = RectF()
   private val iconPath = Path()
 
@@ -1680,9 +1726,9 @@ class KeyboardCanvasView(context: Context) : View(context) {
     val p = KeyboardThemes.resolve(context, themeId)
     val customMedia = customBgType != KeyboardPrefs.CUSTOM_BG_NONE
     cBg = p.bg
-    cKey = if (customMedia) KeyboardThemes.withAlpha(p.key, 0xCC) else p.key
-    cNumKey = if (customMedia) KeyboardThemes.withAlpha(p.numKey, 0xC2) else p.numKey
-    cModKey = if (customMedia) KeyboardThemes.withAlpha(p.modKey, 0xCC) else p.modKey
+    cKey = if (customMedia) KeyboardThemes.withAlpha(p.key, 0xC4) else p.key
+    cNumKey = if (customMedia) KeyboardThemes.withAlpha(p.numKey, 0xA8) else p.numKey
+    cModKey = if (customMedia) KeyboardThemes.withAlpha(p.modKey, 0xCE) else p.modKey
     cAccent = p.accent
     cOnAccent = p.onAccent
     cPressed = p.pressed
@@ -1690,16 +1736,14 @@ class KeyboardCanvasView(context: Context) : View(context) {
     cText = if (customMedia && !p.isDarkSurface) 0xFFFFFFFF.toInt() else p.text
     cModText = if (customMedia && !p.isDarkSurface) 0xFFEAEFF7.toInt() else p.modText
     cMuted = if (customMedia && !p.isDarkSurface) 0xFFD0D8E4.toInt() else p.muted
-    cPill = if (customMedia) KeyboardThemes.withAlpha(p.pill, 0xD8) else p.pill
+    cPill = if (customMedia) KeyboardThemes.withAlpha(p.pill, 0xE0) else p.pill
     if (customMedia && !p.isDarkSurface) {
-      cKey = 0xCC1E222E.toInt()
-      cNumKey = 0xC2171B26.toInt()
-      cModKey = 0xCC2A3142.toInt()
-      cPill = 0xD81A1F2B.toInt()
-      cKeyBorder = 0x33FFFFFF
-    } else {
-      cKeyBorder = p.keyBorder
+      cKey = 0xC41E222E.toInt()
+      cNumKey = 0xA8171B26.toInt()
+      cModKey = 0xCE2A3142.toInt()
+      cPill = 0xE01A1F2B.toInt()
     }
+    cKeyBorder = if (customMedia) 0x20FFFFFF else p.keyBorder
     cKeyShadow = p.keyShadow
     cAnimColors = p.animColors
   }
@@ -1707,7 +1751,7 @@ class KeyboardCanvasView(context: Context) : View(context) {
   override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
     val mw = MeasureSpec.getSize(widthMeasureSpec)
     val w = if (mw > 0) mw else resources.displayMetrics.widthPixels
-    val totalDp = 40f + 38f + 46f * 4 + 7f * 5 + 14f
+    val totalDp = 10f + 36f + 7f + 34f + 7f + 46f * 4 + 7f * 3 + 12f
     setMeasuredDimension(w, (totalDp * dp).toInt() + bottomInsetPx)
   }
 
@@ -1724,19 +1768,21 @@ class KeyboardCanvasView(context: Context) : View(context) {
     val safeRight = (totalW - sideRightInsetPx).toFloat()
     val safeSpan = (safeRight - safeLeft).coerceAtLeast(200f * dp)
     val maxW = min(safeSpan, 640f * dp)
-    val startX = safeLeft + (safeSpan - maxW) / 2f + 5f * dp
-    val usableW = maxW - 10f * dp
+    val startX = safeLeft + (safeSpan - maxW) / 2f + 8f * dp
+    val usableW = maxW - 16f * dp
     val gap = 4.5f * dp
     val rowGap = 7f * dp
-    var y = 6f * dp
+    var y = 10f * dp
 
-    val tbH = 38f * dp
-    val btnW = 38f * dp
+    val tbH = 36f * dp
+    val btnW = 36f * dp
+    val tbGap = 3f * dp
     val rightEnd = startX + usableW
-    out.add(KeyRect(RectF(rightEnd - btnW * 4 - gap * 3, y + 2f * dp, rightEnd - btnW * 3 - gap * 3, y + tbH - 2f * dp), "", Kind.TOGGLE_EMOJI, isSecondary = true))
-    out.add(KeyRect(RectF(rightEnd - btnW * 3 - gap * 2, y + 2f * dp, rightEnd - btnW * 2 - gap * 2, y + tbH - 2f * dp), "", Kind.TOGGLE_CLIP, isSecondary = true))
-    out.add(KeyRect(RectF(rightEnd - btnW * 2 - gap, y + 2f * dp, rightEnd - btnW - gap, y + tbH - 2f * dp), "", Kind.SETTINGS, isSecondary = true))
-    out.add(KeyRect(RectF(rightEnd - btnW, y + 2f * dp, rightEnd, y + tbH - 2f * dp), "", Kind.HIDE, isSecondary = true))
+    val btnStart = rightEnd - btnW * 4 - tbGap * 3 - 2f * dp
+    out.add(KeyRect(RectF(btnStart, y + 4f * dp, btnStart + btnW, y + tbH - 4f * dp), "", Kind.TOGGLE_EMOJI, isSecondary = true))
+    out.add(KeyRect(RectF(btnStart + btnW + tbGap, y + 4f * dp, btnStart + btnW * 2 + tbGap, y + tbH - 4f * dp), "", Kind.TOGGLE_CLIP, isSecondary = true))
+    out.add(KeyRect(RectF(btnStart + (btnW + tbGap) * 2, y + 4f * dp, btnStart + (btnW + tbGap) * 2 + btnW, y + tbH - 4f * dp), "", Kind.SETTINGS, isSecondary = true))
+    out.add(KeyRect(RectF(btnStart + (btnW + tbGap) * 3, y + 4f * dp, btnStart + (btnW + tbGap) * 3 + btnW, y + tbH - 4f * dp), "", Kind.HIDE, isSecondary = true))
     y += tbH + rowGap
 
     val bodyTop = y
@@ -1744,7 +1790,7 @@ class KeyboardCanvasView(context: Context) : View(context) {
 
     when (mode) {
       PanelMode.KEYS -> {
-        val numH = 38f * dp
+        val numH = 34f * dp
         addUniformRow(out, "1234567890".toList(), startX, y, usableW, numH, gap, isNumber = true)
         y += numH + rowGap
 
@@ -1801,7 +1847,7 @@ class KeyboardCanvasView(context: Context) : View(context) {
             }
           }
         }
-        val bottomY = bodyTop + (38f + 46f * 3 + 7f * 4) * dp
+        val bottomY = bodyTop + (34f + 46f * 3 + 7f * 4) * dp
         val sideW = 74f * dp
         out.add(KeyRect(RectF(startX, bottomY, startX + sideW, bottomY + keyH), "ABC", Kind.LAYER, target = 0, isSecondary = true))
         out.add(KeyRect(RectF(startX + sideW + gap, bottomY, rightEnd - sideW - gap, bottomY + keyH), "Space", Kind.SPACE))
@@ -1816,7 +1862,7 @@ class KeyboardCanvasView(context: Context) : View(context) {
         y += hdrH + rowGap
 
         val listTop = y
-        val bottomY = bodyTop + (38f + 46f * 3 + 7f * 4) * dp
+        val bottomY = bodyTop + (34f + 46f * 3 + 7f * 4) * dp
         val listHeight = bottomY - listTop - rowGap
         val cardH = 48f * dp; val cardGap = 6f * dp
         maxClipScrollY = max(0f, clipItems.size * (cardH + cardGap) - listHeight)
@@ -1984,6 +2030,37 @@ class KeyboardCanvasView(context: Context) : View(context) {
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), bgPaint)
       }
     }
+    if (hasLiveBackdrop && bottomInsetPx > 0) {
+      val scrimH = max(bottomInsetPx.toFloat(), 20f * dp)
+      val scrimTop = h - scrimH
+      if (navScrimShader == null || navScrimH != scrimH) {
+        navScrimH = scrimH
+        navScrimShader = LinearGradient(0f, 0f, 0f, scrimH, 0x00000000, 0xB8000000.toInt(), Shader.TileMode.CLAMP)
+        navScrimPaint.shader = navScrimShader
+      }
+      canvas.save()
+      canvas.translate(0f, scrimTop)
+      canvas.drawRect(0f, 0f, w.toFloat(), scrimH, navScrimPaint)
+      canvas.restore()
+    }
+    drawTopFrameRim(canvas, w)
+  }
+
+  private fun drawTopFrameRim(canvas: Canvas, w: Int) {
+    if (frameRimW != w) {
+      frameRimW = w
+      val r = 20f * dp
+      val inset = 0.6f * dp
+      frameRimPath.reset()
+      frameRimPath.moveTo(inset, r + inset)
+      tmpRect.set(inset, inset, r * 2f + inset, r * 2f + inset)
+      frameRimPath.arcTo(tmpRect, 180f, 90f, false)
+      frameRimPath.lineTo(w - r - inset, inset)
+      tmpRect.set(w - r * 2f - inset, inset, w - inset, r * 2f + inset)
+      frameRimPath.arcTo(tmpRect, 270f, 90f, false)
+    }
+    frameRimPaint.color = if (hasLiveBackdrop) 0x3DFFFFFF else cKeyBorder
+    canvas.drawPath(frameRimPath, frameRimPaint)
   }
 
   private fun drawKeyLayer(canvas: Canvas, w: Int, h: Int, transparentBg: Boolean) {
@@ -1992,18 +2069,25 @@ class KeyboardCanvasView(context: Context) : View(context) {
     } else {
       bgPaint.color = cBg
       canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), bgPaint)
+      drawTopFrameRim(canvas, w)
     }
 
     val safeLeft = sideLeftInsetPx.toFloat()
     val safeRight = (w - sideRightInsetPx).toFloat()
     val safeSpan = (safeRight - safeLeft).coerceAtLeast(200f * dp)
     val maxW = min(safeSpan, 640f * dp)
-    val startX = safeLeft + (safeSpan - maxW) / 2f + 6f * dp
-    val pillW = 104f * dp
-    val pillH = 26f * dp
-    tmpRect.set(startX, 12f * dp, startX + pillW, 12f * dp + pillH)
+    val startX = safeLeft + (safeSpan - maxW) / 2f + 8f * dp
+    val usableW = maxW - 16f * dp
+    val rightEnd = startX + usableW
+    val tbTop = 13f * dp
+    val pillH = 30f * dp
+    val pillW = 114f * dp
+    tmpRect.set(startX, tbTop, startX + pillW, tbTop + pillH)
     keyPaint.color = cPill
     canvas.drawRoundRect(tmpRect, pillH / 2f, pillH / 2f, keyPaint)
+    borderPaint.color = cKeyBorder
+    canvas.drawRoundRect(tmpRect, pillH / 2f, pillH / 2f, borderPaint)
+
     textPaint.typeface = boldTypeface
     textPaint.textSize = 11.5f * dp
     textPaint.color = if (shiftMode == 2) cAccent else cModText
@@ -2011,10 +2095,18 @@ class KeyboardCanvasView(context: Context) : View(context) {
       mode == PanelMode.EMOJI -> "Emoji & Icons"
       mode == PanelMode.CLIPBOARD -> "Clipboard (${clipItems.size})"
       shiftMode == 2 -> "CAPS LOCK"
-      isSensitive -> "Star · Secure"
-      else -> "Star · EN"
+      isSensitive -> "★ Star · Secure"
+      else -> "★ Star · EN"
     }
     drawCenteredText(canvas, pillText, tmpRect)
+
+    val btnW = 36f * dp
+    val tbGap = 3f * dp
+    val capLeft = rightEnd - btnW * 4 - tbGap * 3 - 4f * dp
+    tmpRect.set(capLeft, tbTop, rightEnd, tbTop + pillH)
+    keyPaint.color = cPill
+    canvas.drawRoundRect(tmpRect, pillH / 2f, pillH / 2f, keyPaint)
+    canvas.drawRoundRect(tmpRect, pillH / 2f, pillH / 2f, borderPaint)
 
     for (k in keys) drawSingleKey(canvas, k, pressed = false)
   }
@@ -2048,17 +2140,17 @@ class KeyboardCanvasView(context: Context) : View(context) {
       val safeRight = (w - sideRightInsetPx).toFloat()
       val safeSpan = (safeRight - safeLeft).coerceAtLeast(200f * dp)
       val maxW = min(safeSpan, 640f * dp)
-      val startX = safeLeft + (safeSpan - maxW) / 2f + 6f * dp
+      val startX = safeLeft + (safeSpan - maxW) / 2f + 8f * dp
       val shadowOffset = 1.6f * dp
-      val bodyTop = (6f + 38f + 7f + 34f + 7f) * dp
-      val listBottom = (6f + 38f + 7f + 38f + 46f * 3 + 7f * 4) * dp - 7f * dp
+      val bodyTop = (10f + 36f + 7f + 34f + 7f) * dp
+      val listBottom = (10f + 36f + 7f + 34f + 46f * 3 + 7f * 4) * dp - 7f * dp
       canvas.save()
       canvas.clipRect(0f, bodyTop, w.toFloat(), listBottom)
       if (clipItems.isEmpty()) {
         textPaint.typeface = uiTypeface
         textPaint.textSize = 13.5f * dp
         textPaint.color = cMuted
-        tmpRect.set(startX, bodyTop, startX + maxW - 12f * dp, listBottom)
+        tmpRect.set(startX, bodyTop, startX + maxW - 16f * dp, listBottom)
         drawCenteredText(canvas, "Clipboard is empty — copy any text to save here", tmpRect)
       } else {
         for (card in clipCards) {
@@ -2099,15 +2191,15 @@ class KeyboardCanvasView(context: Context) : View(context) {
     if (isToolbarBtn) {
       val selected = (k.kind == Kind.TOGGLE_EMOJI && mode == PanelMode.EMOJI) || (k.kind == Kind.TOGGLE_CLIP && mode == PanelMode.CLIPBOARD)
       if (pressed || selected) {
-        keyPaint.color = if (selected) cPressed else cPill
-        canvas.drawRoundRect(k.rect, 10f * dp, 10f * dp, keyPaint)
+        keyPaint.color = if (selected) cPressed else KeyboardThemes.withAlpha(cAccent, 0x38)
+        canvas.drawRoundRect(k.rect, k.rect.height() / 2f, k.rect.height() / 2f, keyPaint)
       }
-      val ic = if (selected || pressed) cAccent else cMuted
+      val ic = if (selected || pressed) cAccent else cModText
       when (k.kind) {
-        Kind.TOGGLE_EMOJI -> drawEmojiIcon(canvas, k.rect.centerX(), k.rect.centerY(), 8.5f * dp, ic)
-        Kind.TOGGLE_CLIP -> drawClipboardIcon(canvas, k.rect.centerX(), k.rect.centerY(), 8.5f * dp, ic)
-        Kind.SETTINGS -> drawGearIcon(canvas, k.rect.centerX(), k.rect.centerY(), 8.5f * dp, ic)
-        else -> drawChevronDownIcon(canvas, k.rect.centerX(), k.rect.centerY(), 7f * dp, ic)
+        Kind.TOGGLE_EMOJI -> drawEmojiIcon(canvas, k.rect.centerX(), k.rect.centerY(), 8f * dp, ic)
+        Kind.TOGGLE_CLIP -> drawClipboardIcon(canvas, k.rect.centerX(), k.rect.centerY(), 8f * dp, ic)
+        Kind.SETTINGS -> drawGearIcon(canvas, k.rect.centerX(), k.rect.centerY(), 8f * dp, ic)
+        else -> drawChevronDownIcon(canvas, k.rect.centerX(), k.rect.centerY(), 6.8f * dp, ic)
       }
       return
     }
@@ -2115,7 +2207,7 @@ class KeyboardCanvasView(context: Context) : View(context) {
     if (k.kind == Kind.TEXT && mode == PanelMode.EMOJI) {
       if (pressed) {
         keyPaint.color = cPressed
-        canvas.drawRoundRect(k.rect, 10f * dp, 10f * dp, keyPaint)
+        canvas.drawRoundRect(k.rect, 11f * dp, 11f * dp, keyPaint)
       }
       textPaint.textSize = 23f * dp
       textPaint.color = cText
@@ -2123,7 +2215,7 @@ class KeyboardCanvasView(context: Context) : View(context) {
       return
     }
 
-    val r = 10f * dp
+    val r = 11f * dp
     val shadowOffset = 1.6f * dp
     val keyRadius = if (k.kind == Kind.ENTER || k.kind == Kind.SPACE || k.kind == Kind.EMOJI_CAT || k.kind == Kind.PASTE_LATEST || k.kind == Kind.CLEAR_CLIPS) k.rect.height() / 2f else r
     val activeCat = k.kind == Kind.EMOJI_CAT && k.target == emojiCat
@@ -2301,8 +2393,8 @@ class KeyboardCanvasView(context: Context) : View(context) {
     activeClipIdx = -1; activeClipDelete = false
 
     if (activeKey == null && mode == PanelMode.CLIPBOARD) {
-      val bodyTop = (6f + 38f + 7f + 34f + 7f) * dp
-      val bottomY = (6f + 38f + 7f + 38f + 46f * 3 + 7f * 4) * dp - 7f * dp
+      val bodyTop = (10f + 36f + 7f + 34f + 7f) * dp
+      val bottomY = (10f + 36f + 7f + 34f + 46f * 3 + 7f * 4) * dp - 7f * dp
       if (y in bodyTop..bottomY) {
         val card = clipCards.firstOrNull { it.cardRect.contains(x, y) }
         if (card != null) {
@@ -2864,6 +2956,16 @@ fun CompanionSetupScreen() {
                     settings = updated
                     KeyboardPrefs.update(ctx, updated)
                   },
+                  onVideoSoundToggle = { enabled ->
+                    val updated = settings.copy(videoSoundEnabled = enabled)
+                    settings = updated
+                    KeyboardPrefs.update(ctx, updated)
+                  },
+                  onVideoVolumeChange = { vol ->
+                    val updated = settings.copy(videoVolume = vol)
+                    settings = updated
+                    KeyboardPrefs.update(ctx, updated)
+                  },
                 )
                 StudioTab.CONTROLS -> ControlsStudioTab(
                   settings = settings,
@@ -3266,6 +3368,8 @@ private fun ThemesStudioTab(
   onPickVideo: () -> Unit,
   onClearCustomBg: () -> Unit,
   onDimChange: (Int) -> Unit,
+  onVideoSoundToggle: (Boolean) -> Unit,
+  onVideoVolumeChange: (Int) -> Unit,
 ) {
   val ctx = LocalContext.current
   val colors = MaterialTheme.colorScheme
@@ -3290,11 +3394,15 @@ private fun ThemesStudioTab(
     CustomMediaThemeCard(
       customBgType = settings.customBgType,
       customBgDim = settings.customBgDim,
+      videoSoundEnabled = settings.videoSoundEnabled,
+      videoVolume = settings.videoVolume,
       isImporting = isImportingMedia,
       onPickPhoto = onPickPhoto,
       onPickVideo = onPickVideo,
       onClear = onClearCustomBg,
       onDimChange = onDimChange,
+      onVideoSoundToggle = onVideoSoundToggle,
+      onVideoVolumeChange = onVideoVolumeChange,
     )
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -3416,11 +3524,15 @@ private fun ThemesStudioTab(
 private fun CustomMediaThemeCard(
   customBgType: Int,
   customBgDim: Int,
+  videoSoundEnabled: Boolean,
+  videoVolume: Int,
   isImporting: Boolean,
   onPickPhoto: () -> Unit,
   onPickVideo: () -> Unit,
   onClear: () -> Unit,
   onDimChange: (Int) -> Unit,
+  onVideoSoundToggle: (Boolean) -> Unit,
+  onVideoVolumeChange: (Int) -> Unit,
 ) {
   val colors = MaterialTheme.colorScheme
   ElevatedCard(
@@ -3509,6 +3621,32 @@ private fun CustomMediaThemeCard(
             valueRange = 0f..75f,
             modifier = Modifier.testTag("custom_bg_dim_slider"),
           )
+        }
+        if (customBgType == KeyboardPrefs.CUSTOM_BG_VIDEO) {
+          HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.35f))
+          ToggleRow(
+            icon = if (videoSoundEnabled) Icons.Outlined.VolumeUp else Icons.Outlined.VolumeOff,
+            title = stringResource(R.string.custom_bg_video_sound_title),
+            desc = stringResource(R.string.custom_bg_video_sound_desc),
+            checked = videoSoundEnabled,
+            tag = "video_sound_switch",
+            onChange = onVideoSoundToggle,
+          )
+          AnimatedVisibility(videoSoundEnabled) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+              Text(
+                stringResource(R.string.custom_bg_video_volume_label, videoVolume),
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.onSurfaceVariant,
+              )
+              Slider(
+                value = videoVolume.toFloat(),
+                onValueChange = { onVideoVolumeChange(it.toInt().coerceIn(0, 100)) },
+                valueRange = 0f..100f,
+                modifier = Modifier.testTag("video_volume_slider"),
+              )
+            }
+          }
         }
       }
     }
@@ -3701,11 +3839,11 @@ private fun KeyboardFullMiniPreview(
   val hasMedia = customBgType != KeyboardPrefs.CUSTOM_BG_NONE && customPreviewBmp != null
   val bg by animateColorAsState(Color(palette.bg), label = "prevBg")
   val key by animateColorAsState(
-    if (hasMedia) Color(KeyboardThemes.withAlpha(palette.key, 0xCC)) else Color(palette.key),
+    if (hasMedia) Color(KeyboardThemes.withAlpha(if (palette.isDarkSurface) palette.key else 0xFF1E222E.toInt(), 0xC4)) else Color(palette.key),
     label = "prevKey",
   )
   val modKey by animateColorAsState(
-    if (hasMedia) Color(KeyboardThemes.withAlpha(palette.modKey, 0xCC)) else Color(palette.modKey),
+    if (hasMedia) Color(KeyboardThemes.withAlpha(if (palette.isDarkSurface) palette.modKey else 0xFF2A3142.toInt(), 0xCE)) else Color(palette.modKey),
     label = "prevMod",
   )
   val accent by animateColorAsState(Color(palette.accent), label = "prevAcc")
@@ -3723,14 +3861,14 @@ private fun KeyboardFullMiniPreview(
     label = "prevMuted",
   )
   val pill by animateColorAsState(
-    if (hasMedia) Color(KeyboardThemes.withAlpha(palette.pill, 0xD8)) else Color(palette.pill),
+    if (hasMedia) Color(KeyboardThemes.withAlpha(if (palette.isDarkSurface) palette.pill else 0xFF1A1F2B.toInt(), 0xE0)) else Color(palette.pill),
     label = "prevPill",
   )
-  val border = Color(palette.keyBorder)
+  val border = if (hasMedia) Color(0x20FFFFFF) else Color(palette.keyBorder)
   val badgeLabel = when (customBgType) {
-    KeyboardPrefs.CUSTOM_BG_IMAGE -> "$label · ${stringResource(R.string.custom_bg_photo_badge)}"
-    KeyboardPrefs.CUSTOM_BG_VIDEO -> "$label · ${stringResource(R.string.custom_bg_video_badge)}"
-    else -> label
+    KeyboardPrefs.CUSTOM_BG_IMAGE -> "★ $label · ${stringResource(R.string.custom_bg_photo_badge)}"
+    KeyboardPrefs.CUSTOM_BG_VIDEO -> "★ $label · ${stringResource(R.string.custom_bg_video_badge)}"
+    else -> "★ $label"
   }
 
   Surface(
