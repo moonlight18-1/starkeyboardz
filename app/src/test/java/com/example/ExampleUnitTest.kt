@@ -18,5 +18,10 @@ class ExampleUnitTest {
     assertEquals(35, defaults.customBgDim)
     assertEquals(true, defaults.videoSoundEnabled)
     assertEquals(65, defaults.videoVolume)
+    assertEquals(0f, defaults.bgOffsetX, 0.001f)
+    assertEquals(0f, defaults.bgOffsetY, 0.001f)
+    assertEquals(1f, defaults.bgScale, 0.001f)
+    assertEquals(KeyboardPets.PET_NONE, defaults.petId)
+    assertEquals(6, KeyboardPets.presets.size)
   }
 }

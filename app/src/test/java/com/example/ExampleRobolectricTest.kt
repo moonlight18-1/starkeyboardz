@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Context
+import android.graphics.Matrix
 import android.view.View
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -65,6 +66,20 @@ class ExampleRobolectricTest {
   }
 
   @Test
+  fun `keyboard canvas view adds runway height when pet is enabled`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val view = KeyboardCanvasView(context)
+    val wSpec = View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY)
+    val hSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+    view.measure(wSpec, hSpec)
+    val baseHeight = view.measuredHeight
+
+    view.setPet(KeyboardPets.PET_STAR_CAT)
+    view.measure(wSpec, hSpec)
+    assertTrue(view.measuredHeight > baseHeight)
+  }
+
+  @Test
   fun `star keyboard container keeps compact height when video view is visible`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val container = StarKeyboardContainer(context)
@@ -103,9 +118,21 @@ class ExampleRobolectricTest {
       customBgDim = 50,
       videoSoundEnabled = false,
       videoVolume = 35,
+      bgOffsetX = 0.4f,
+      bgOffsetY = -0.35f,
+      bgScale = 1.6f,
+      petId = KeyboardPets.PET_CORGI,
     )
     KeyboardPrefs.update(context, updated)
     assertEquals(updated, KeyboardPrefs.read(context))
+
+    val (slackX, slackY) = MediaCropMath.computeSlack(1000f, 1000f, 800f, 400f, 1.5f)
+    assertTrue(slackX > 0f && slackY > 0f)
+    val mCentered = Matrix()
+    val mShifted = Matrix()
+    MediaCropMath.applyBitmapMatrix(mCentered, 1000f, 1000f, 800f, 400f, 0f, 0f, 1.5f)
+    MediaCropMath.applyBitmapMatrix(mShifted, 1000f, 1000f, 800f, 400f, 0.5f, -0.5f, 1.5f)
+    assertNotEquals(mCentered, mShifted)
 
     val starfield = KeyboardThemes.resolve(context, KeyboardThemes.THEME_STARFIELD, systemDark = false)
     val emerald = KeyboardThemes.resolve(context, KeyboardThemes.THEME_EMERALD, systemDark = false)
@@ -132,6 +159,7 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("nav_tab_themes").performClick()
     composeRule.onNodeWithTag("pick_photo_button").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("pick_video_button").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("pet_option_${KeyboardPets.PET_STAR_CAT}").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("font_option_${KeyboardFonts.FONT_GEOMETRIC}").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("theme_option_${KeyboardThemes.THEME_STARFIELD}").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("theme_option_${KeyboardThemes.THEME_AMOLED}").performScrollTo().assertIsDisplayed()

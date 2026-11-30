@@ -48,11 +48,30 @@
     <string name="custom_bg_video_sound_title">Video background sound</string>
     <string name="custom_bg_video_sound_desc">Play video audio while the keyboard is open</string>
     <string name="custom_bg_video_volume_label">Video volume: %1$d%%</string>
+    <string name="custom_bg_frame_title">Adjust Framing &amp; Zoom</string>
+    <string name="custom_bg_frame_hint">Drag to move · Pinch or slide to zoom</string>
+    <string name="custom_bg_recenter">Center</string>
+    <string name="custom_bg_zoom_label">Zoom: %1$d%%</string>
     <string name="custom_bg_applying">Preparing media…</string>
     <string name="custom_bg_photo_badge">Photo</string>
     <string name="custom_bg_video_badge">Video</string>
     <string name="custom_bg_import_ok">Custom keyboard background applied!</string>
     <string name="custom_bg_import_fail">Could not load that file. Try another photo or shorter video.</string>
+
+    <string name="pet_section_title">Keyboard Pet Companion</string>
+    <string name="pet_section_desc">Pick a cute animated pet to walk &amp; hop on your keyboard</string>
+    <string name="pet_none">None</string>
+    <string name="pet_none_desc">Clean top bar</string>
+    <string name="pet_star_cat">Starry Cat</string>
+    <string name="pet_star_cat_desc">Gold-collar kitty</string>
+    <string name="pet_corgi">Golden Corgi</string>
+    <string name="pet_corgi_desc">Happy trotting pup</string>
+    <string name="pet_bunny">Moon Bunny</string>
+    <string name="pet_bunny_desc">Bouncy ear hopper</string>
+    <string name="pet_panda">Bamboo Panda</string>
+    <string name="pet_panda_desc">Cozy paw waddler</string>
+    <string name="pet_fox">Celestial Fox</string>
+    <string name="pet_fox_desc">Bushy tail sprinter</string>
 
     <string name="font_section_title">Keyboard Font Style</string>
     <string name="font_section_desc">Choose a typeface for keys &amp; labels</string>
