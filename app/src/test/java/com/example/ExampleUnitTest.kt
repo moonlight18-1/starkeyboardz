@@ -13,5 +13,8 @@ class ExampleUnitTest {
     assertEquals(true, defaults.soundEnabled)
     assertEquals(0, defaults.soundStyle)
     assertEquals(0, defaults.themeId)
+    assertEquals(0, defaults.fontId)
+    assertEquals(0, defaults.customBgType)
+    assertEquals(35, defaults.customBgDim)
   }
 }

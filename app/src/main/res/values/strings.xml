@@ -4,7 +4,7 @@
     <string name="subtype_en">English (QWERTY)</string>
 
     <string name="hero_subtitle">Starlight Keyboard · Emoji &amp; Clipboard</string>
-    <string name="version_badge">v1.2</string>
+    <string name="version_badge">v1.4</string>
     <string name="status_ready">Active</string>
     <string name="notice_keyboard_enabled">Star Keyboard enabled in Settings! Choose it as default next.</string>
     <string name="notice_keyboard_active">Star Keyboard is now active and ready to type!</string>
@@ -29,6 +29,42 @@
     <string name="theme_emerald">Emerald</string>
     <string name="theme_coral">Coral</string>
     <string name="theme_violet">Violet</string>
+    <string name="theme_aurora_wave">Aurora Wave</string>
+    <string name="theme_starfield">Starfield Drift</string>
+    <string name="theme_neon_pulse">Neon Pulse</string>
+    <string name="theme_sunset_glow">Sunset Ember</string>
+    <string name="theme_motion_badge">Motion</string>
+    <string name="theme_animated_title">Animated Motion Themes</string>
+    <string name="theme_animated_desc">Smooth 60fps flowing gradients &amp; twinkling starfields</string>
+
+    <string name="custom_bg_title">Photo &amp; Video Background</string>
+    <string name="custom_bg_desc">Use any photo or looping video from your phone</string>
+    <string name="custom_bg_pick_photo">Pick Photo</string>
+    <string name="custom_bg_pick_video">Pick Video</string>
+    <string name="custom_bg_reset">Reset</string>
+    <string name="custom_bg_photo_active">Photo background active</string>
+    <string name="custom_bg_video_active">Looping video background active</string>
+    <string name="custom_bg_dim_label">Key contrast dim: %1$d%%</string>
+    <string name="custom_bg_applying">Preparing media…</string>
+    <string name="custom_bg_photo_badge">Photo</string>
+    <string name="custom_bg_video_badge">Video</string>
+    <string name="custom_bg_import_ok">Custom keyboard background applied!</string>
+    <string name="custom_bg_import_fail">Could not load that file. Try another photo or shorter video.</string>
+
+    <string name="font_section_title">Keyboard Font Style</string>
+    <string name="font_section_desc">Choose a typeface for keys &amp; labels</string>
+    <string name="font_star_sans">Star Sans</string>
+    <string name="font_star_sans_desc">Crisp modern</string>
+    <string name="font_rounded">Fredoka Soft</string>
+    <string name="font_rounded_desc">Friendly rounded</string>
+    <string name="font_mono">JetBrains Mono</string>
+    <string name="font_mono_desc">Developer mono</string>
+    <string name="font_geometric">Space Grotesk</string>
+    <string name="font_geometric_desc">Geometric tech</string>
+    <string name="font_serif">Playfair Serif</string>
+    <string name="font_serif_desc">Classic editorial</string>
+    <string name="font_script">Pacifico Script</string>
+    <string name="font_script_desc">Flowing brush</string>
 
     <string name="prefs_section_title">Keyboard Preferences</string>
     <string name="pref_sound_title">Keypress sound</string>
@@ -51,7 +87,7 @@
     <string name="playground_stats">%1$d chars · %2$d words</string>
     <string name="playground_chip_1">Hello Star Keyboard!</string>
     <string name="playground_chip_2">Quick English test ✨</string>
-    <string name="playground_chip_3">Smooth typing v1.2</string>
+    <string name="playground_chip_3">Smooth typing v1.4</string>
 
     <string name="nav_studio">Studio</string>
     <string name="nav_themes">Themes</string>
@@ -73,13 +109,13 @@
     <string name="clipboard_vault_clear">Clear</string>
 
     <string name="whats_new_title">What\'s New</string>
-    <string name="whats_new_subtitle">Version 1.2 highlights &amp; refinements</string>
-    <string name="whats_new_item_1_title">Redesigned 3-Tab Studio</string>
-    <string name="whats_new_item_1_desc">New Studio, Themes, and Controls layout with adaptive bar &amp; rail navigation.</string>
-    <string name="whats_new_item_2_title">Keyboard Color Themes</string>
-    <string name="whats_new_item_2_desc">6 curated palettes with a live 4-row keyboard preview.</string>
-    <string name="whats_new_item_3_title">Full-Screen Nav Bar Fix</string>
-    <string name="whats_new_item_3_desc">Automatic clearance above 3-button nav bars in apps like TikTok.</string>
-    <string name="whats_new_item_4_title">Small UI Polish</string>
-    <string name="whats_new_item_4_desc">Cleaner header, instant activation notice, and live typing word counter.</string>
+    <string name="whats_new_subtitle">Version 1.4 highlights &amp; refinements</string>
+    <string name="whats_new_item_1_title">Photo &amp; Video Backgrounds</string>
+    <string name="whats_new_item_1_desc">Pick any photo or looping video from your phone with adjustable key contrast.</string>
+    <string name="whats_new_item_2_title">6 Keycap Font Styles</string>
+    <string name="whats_new_item_2_desc">Switch between Star Sans, Fredoka Soft, JetBrains Mono, Space Grotesk, Playfair Serif, and Pacifico.</string>
+    <string name="whats_new_item_3_title">Animated Motion Themes</string>
+    <string name="whats_new_item_3_desc">4 new 60fps animated themes: Aurora Wave, Starfield Drift, Neon Pulse, and Sunset Ember.</string>
+    <string name="whats_new_item_4_title">Smoother Performance</string>
+    <string name="whats_new_item_4_desc">Split key-layer caching, zero-allocation animations, and background media processing.</string>
 </resources>

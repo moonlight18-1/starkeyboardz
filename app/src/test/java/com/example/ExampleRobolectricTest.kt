@@ -32,7 +32,7 @@ class ExampleRobolectricTest {
   fun `read string from context`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     assertEquals("Star Keyboard", context.getString(R.string.app_name))
-    assertEquals("v1.2", context.getString(R.string.version_badge))
+    assertEquals("v1.4", context.getString(R.string.version_badge))
   }
 
   @Test
@@ -72,7 +72,7 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `v1_1 sound and theme preferences persist`() {
+  fun `v1_4 sound font and animated theme preferences persist`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val updated = KeyboardSettings(
       hapticEnabled = false,
@@ -80,15 +80,22 @@ class ExampleRobolectricTest {
       doubleSpacePeriod = false,
       soundEnabled = true,
       soundStyle = KeySoundPlayer.STYLE_MECHANICAL,
-      themeId = KeyboardThemes.THEME_EMERALD,
+      themeId = KeyboardThemes.THEME_STARFIELD,
+      fontId = KeyboardFonts.FONT_GEOMETRIC,
+      customBgType = KeyboardPrefs.CUSTOM_BG_IMAGE,
+      customBgVersion = 42L,
+      customBgDim = 50,
     )
     KeyboardPrefs.update(context, updated)
     assertEquals(updated, KeyboardPrefs.read(context))
 
-    val amoled = KeyboardThemes.resolve(context, KeyboardThemes.THEME_AMOLED, systemDark = false)
+    val starfield = KeyboardThemes.resolve(context, KeyboardThemes.THEME_STARFIELD, systemDark = false)
     val emerald = KeyboardThemes.resolve(context, KeyboardThemes.THEME_EMERALD, systemDark = false)
-    assertTrue(amoled.isDarkSurface)
-    assertNotEquals(amoled.bg, emerald.bg)
+    assertTrue(KeyboardThemes.isAnimated(KeyboardThemes.THEME_STARFIELD))
+    assertTrue(starfield.isDarkSurface)
+    assertTrue(starfield.animColors.isNotEmpty())
+    assertNotEquals(starfield.bg, emerald.bg)
+    assertTrue(KeyboardFonts.resolveTypeface(context, KeyboardFonts.FONT_GEOMETRIC) != null)
 
     val player = KeySoundPlayer(context)
     player.play(KeySoundPlayer.ROLE_KEY, KeySoundPlayer.STYLE_MECHANICAL, preview = true)
@@ -105,6 +112,10 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithTag("typing_playground_input").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("whats_new_card").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("nav_tab_themes").performClick()
+    composeRule.onNodeWithTag("pick_photo_button").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("pick_video_button").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("font_option_${KeyboardFonts.FONT_GEOMETRIC}").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("theme_option_${KeyboardThemes.THEME_STARFIELD}").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("theme_option_${KeyboardThemes.THEME_AMOLED}").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("nav_tab_controls").performClick()
     composeRule.onNodeWithTag("sound_switch").performScrollTo().assertIsDisplayed()
