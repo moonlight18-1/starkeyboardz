@@ -918,7 +918,6 @@ fun queryImeStatus(ctx: Context): ImeStatus {
 class StarKeyboardContainer(context: Context) : FrameLayout(context) {
   val videoView = TextureView(context).apply {
     visibility = View.GONE
-    isOpaque = false
   }
   val keyboardView = KeyboardCanvasView(context)
 
@@ -955,6 +954,29 @@ class StarKeyboardContainer(context: Context) : FrameLayout(context) {
     }
   }
 
+  override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+    measureChildWithMargins(keyboardView, widthMeasureSpec, 0, heightMeasureSpec, 0)
+    val w = keyboardView.measuredWidth
+    val h = keyboardView.measuredHeight
+    if (videoView.visibility != View.GONE) {
+      videoView.measure(
+        MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY),
+        MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY),
+      )
+    }
+    setMeasuredDimension(
+      resolveSize(w, widthMeasureSpec),
+      resolveSize(h, heightMeasureSpec),
+    )
+  }
+
+  override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+    super.onLayout(changed, left, top, right, bottom)
+    if (wantVideo && videoView.visibility == View.VISIBLE) {
+      applyVideoCrop()
+    }
+  }
+
   fun syncSettings(s: KeyboardSettings) {
     keyboardView.hapticEnabled = s.hapticEnabled
     keyboardView.soundEnabled = s.soundEnabled
@@ -966,7 +988,11 @@ class StarKeyboardContainer(context: Context) : FrameLayout(context) {
     val vidFile = KeyboardPrefs.customVideoFile(context)
     if (s.customBgType == KeyboardPrefs.CUSTOM_BG_VIDEO && vidFile.exists()) {
       wantVideo = true
-      if (videoView.visibility != View.VISIBLE) videoView.visibility = View.VISIBLE
+      setBackgroundColor(0xFF0B0E18.toInt())
+      if (videoView.visibility != View.VISIBLE) {
+        videoView.visibility = View.VISIBLE
+        requestLayout()
+      }
       val reload = currentVideoVersion != s.customBgVersion || mediaPlayer == null
       currentVideoVersion = s.customBgVersion
       if (surface != null) {
@@ -975,7 +1001,11 @@ class StarKeyboardContainer(context: Context) : FrameLayout(context) {
     } else {
       wantVideo = false
       currentVideoVersion = -1L
-      if (videoView.visibility != View.GONE) videoView.visibility = View.GONE
+      setBackgroundColor(0x00000000)
+      if (videoView.visibility != View.GONE) {
+        videoView.visibility = View.GONE
+        requestLayout()
+      }
       releasePlayer()
     }
   }

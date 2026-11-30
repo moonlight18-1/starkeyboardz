@@ -65,6 +65,22 @@ class ExampleRobolectricTest {
   }
 
   @Test
+  fun `star keyboard container keeps compact height when video view is visible`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val container = StarKeyboardContainer(context)
+    container.videoView.visibility = View.VISIBLE
+    val wSpec = View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY)
+    val hSpec = View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.AT_MOST)
+    container.measure(wSpec, hSpec)
+    container.layout(0, 0, container.measuredWidth, container.measuredHeight)
+
+    assertEquals(container.keyboardView.measuredHeight, container.measuredHeight)
+    assertEquals(container.keyboardView.measuredHeight, container.videoView.measuredHeight)
+    assertTrue(container.measuredHeight < 2400)
+    container.releaseAll()
+  }
+
+  @Test
   fun `clipboard history persists in prefs`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     KeyboardPrefs.saveClips(context, listOf("Hello world", "Star Keyboard"))
