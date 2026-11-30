@@ -2,7 +2,6 @@ package com.example
 
 import android.content.Context
 import android.view.View
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -99,7 +98,7 @@ class ExampleRobolectricTest {
   @Test
   fun `studio navigation tabs switch between studio themes and controls`() {
     composeRule.setContent {
-      MaterialTheme { CompanionSetupScreen() }
+      StarAppTheme { CompanionSetupScreen() }
     }
     composeRule.onNodeWithText("Not enabled").assertDoesNotExist()
     composeRule.onNodeWithTag("enable_keyboard_button").performScrollTo().assertIsDisplayed()

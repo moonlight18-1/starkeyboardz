@@ -122,8 +122,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -1743,6 +1741,74 @@ private val StarTypography = Typography(
   labelSmall = Typography().labelSmall.copy(fontFamily = StarMonoFontFamily, letterSpacing = 0.4.sp),
 )
 
+private val StarDarkColorScheme = darkColorScheme(
+  primary = Color(0xFFFFD54F),
+  onPrimary = Color(0xFF2C1E00),
+  primaryContainer = Color(0xFF4F3800),
+  onPrimaryContainer = Color(0xFFFFE89E),
+  secondary = Color(0xFFFFC145),
+  onSecondary = Color(0xFF2E1E00),
+  secondaryContainer = Color(0xFF3E3015),
+  onSecondaryContainer = Color(0xFFFFE49A),
+  tertiary = Color(0xFF8BE0FF),
+  onTertiary = Color(0xFF002735),
+  tertiaryContainer = Color(0xFF14384A),
+  onTertiaryContainer = Color(0xFFC2EEFF),
+  background = Color(0xFF0C101E),
+  onBackground = Color(0xFFF9F4E8),
+  surface = Color(0xFF0C101E),
+  onSurface = Color(0xFFF9F4E8),
+  surfaceVariant = Color(0xFF21253B),
+  onSurfaceVariant = Color(0xFFCFC8B6),
+  surfaceContainerLowest = Color(0xFF080B15),
+  surfaceContainerLow = Color(0xFF13172A),
+  surfaceContainer = Color(0xFF191E34),
+  surfaceContainerHigh = Color(0xFF202640),
+  surfaceContainerHighest = Color(0xFF29304E),
+  outline = Color(0xFF726A58),
+  outlineVariant = Color(0xFF3A3E57),
+)
+
+private val StarLightColorScheme = lightColorScheme(
+  primary = Color(0xFFB37400),
+  onPrimary = Color(0xFFFFFFFF),
+  primaryContainer = Color(0xFFFFE28A),
+  onPrimaryContainer = Color(0xFF2D1B00),
+  secondary = Color(0xFF8E5F0C),
+  onSecondary = Color(0xFFFFFFFF),
+  secondaryContainer = Color(0xFFFFECC0),
+  onSecondaryContainer = Color(0xFF2B1C00),
+  tertiary = Color(0xFF006783),
+  onTertiary = Color(0xFFFFFFFF),
+  tertiaryContainer = Color(0xFFC5EEFF),
+  onTertiaryContainer = Color(0xFF002430),
+  background = Color(0xFFFFFBF0),
+  onBackground = Color(0xFF211B10),
+  surface = Color(0xFFFFFBF0),
+  onSurface = Color(0xFF211B10),
+  surfaceVariant = Color(0xFFF4E7CA),
+  onSurfaceVariant = Color(0xFF5D533E),
+  surfaceContainerLowest = Color(0xFFFFFFFF),
+  surfaceContainerLow = Color(0xFFFFF5DF),
+  surfaceContainer = Color(0xFFFEEDCA),
+  surfaceContainerHigh = Color(0xFFF7E4BA),
+  surfaceContainerHighest = Color(0xFFEFDAA8),
+  outline = Color(0xFF86795C),
+  outlineVariant = Color(0xFFE2D2AE),
+)
+
+@Composable
+fun StarAppTheme(
+  darkTheme: Boolean = isSystemInDarkTheme(),
+  content: @Composable () -> Unit,
+) {
+  MaterialTheme(
+    colorScheme = if (darkTheme) StarDarkColorScheme else StarLightColorScheme,
+    typography = StarTypography,
+    content = content,
+  )
+}
+
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -1754,15 +1820,7 @@ class MainActivity : ComponentActivity() {
     }
     applyAutoFullScreen()
     setContent {
-      val ctx = LocalContext.current
-      val dark = isSystemInDarkTheme()
-      val scheme = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && dark -> dynamicDarkColorScheme(ctx)
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> dynamicLightColorScheme(ctx)
-        dark -> darkColorScheme(primary = Color(0xFFA9C7FF), secondaryContainer = Color(0xFF3C4858))
-        else -> lightColorScheme(primary = Color(0xFF1D5BA6), secondaryContainer = Color(0xFFD7E3F7))
-      }
-      MaterialTheme(colorScheme = scheme, typography = StarTypography) { CompanionSetupScreen() }
+      StarAppTheme { CompanionSetupScreen() }
     }
   }
 
@@ -1837,8 +1895,9 @@ fun CompanionSetupScreen() {
   }
 
   val activePalette = KeyboardThemes.resolve(ctx, settings.themeId)
+  val starPrimaryGlow = colors.primary.copy(alpha = 0.24f)
   val ambientGlow by animateColorAsState(
-    targetValue = Color(activePalette.accent).copy(alpha = 0.16f),
+    targetValue = Color(activePalette.accent).copy(alpha = 0.12f),
     animationSpec = spring(stiffness = 300f),
     label = "ambientGlow",
   )
@@ -1854,13 +1913,43 @@ fun CompanionSetupScreen() {
       .fillMaxSize()
       .background(colors.background)
       .drawBehind {
+        val maxDim = max(size.width, size.height)
+        drawCircle(
+          brush = Brush.radialGradient(
+            colors = listOf(starPrimaryGlow, Color.Transparent),
+            center = Offset(size.width * 0.85f, size.height * 0.08f),
+            radius = maxDim * 0.68f,
+          ),
+        )
         drawCircle(
           brush = Brush.radialGradient(
             colors = listOf(ambientGlow, Color.Transparent),
-            center = Offset(size.width * 0.85f, size.height * 0.10f),
-            radius = max(size.width, size.height) * 0.65f,
+            center = Offset(size.width * 0.12f, size.height * 0.88f),
+            radius = maxDim * 0.55f,
           ),
         )
+        val glints = listOf(
+          Triple(0.86f, 0.11f, 18f),
+          Triple(0.73f, 0.06f, 10f),
+          Triple(0.14f, 0.18f, 11f),
+        )
+        for ((rx, ry, outerR) in glints) {
+          val cx = size.width * rx
+          val cy = size.height * ry
+          val innerR = outerR * 0.24f
+          val starPath = androidx.compose.ui.graphics.Path().apply {
+            moveTo(cx, cy - outerR)
+            lineTo(cx + innerR, cy - innerR)
+            lineTo(cx + outerR, cy)
+            lineTo(cx + innerR, cy + innerR)
+            lineTo(cx, cy + outerR)
+            lineTo(cx - innerR, cy + innerR)
+            lineTo(cx - outerR, cy)
+            lineTo(cx - innerR, cy - innerR)
+            close()
+          }
+          drawPath(starPath, color = colors.primary.copy(alpha = 0.20f))
+        }
       },
   ) {
     val useRail = maxWidth >= 600.dp
